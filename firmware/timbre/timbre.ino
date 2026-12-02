@@ -27,7 +27,7 @@
 #include "webdata.h"
 
 #define VERSION "0.1.0"
-#define GITHUB_REPO "wmezatec/kyro-timbre-escolar"   // repositorio por defecto de las actualizaciones (cada timbre puede usar otro, en Ajustes)
+#define GITHUB_REPO "wmezatec/kyro-timbre-escolar"   // repositorio maestro: todos los timbres bajan de acá las actualizaciones
 #define ARCHIVO_BIN "timbre.bin"                    // el archivo que se busca dentro de cada versión
 
 /* ---------- pines (nombres de la serigrafía del ESP32) ---------- */
@@ -56,7 +56,6 @@ struct Feriado { char fecha[11]; char nombre[56]; char tipo[16]; };
 
 Horario horarios[MAX_HORARIOS]; int nHor = 0;
 uint16_t duracionSeg = 8, emergenciaSeg = 30;
-char repoAct[64] = GITHUB_REPO;                          // repositorio de GitHub del que se bajan las actualizaciones (se cambia en Ajustes)
 bool feriadoWeb = false; char feriadoWebDia[11] = "";
 bool calNac = true;
 DiaManual manual[MAX_MANUAL]; int nMan = 0;
@@ -150,7 +149,7 @@ void guardarJson(const char* ruta, JsonDocument& doc) { File f = LittleFS.open(r
 bool leerJson(const char* ruta, JsonDocument& doc) { File f = LittleFS.open(ruta, "r"); if (!f) return false; bool ok = !deserializeJson(doc, f); f.close(); return ok; }
 
 void guardarCfg() {
-  JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["feriadoWeb"] = feriadoWeb; d["feriadoWebDia"] = feriadoWebDia; d["calNac"] = calNac; d["repo"] = repoAct;
+  JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["feriadoWeb"] = feriadoWeb; d["feriadoWebDia"] = feriadoWebDia; d["calNac"] = calNac;
   guardarJson("/cfg.json", d);
 }
 void guardarHorarios() {
@@ -176,7 +175,6 @@ void cargarTodo() {
   if (leerJson("/cfg.json", d)) {
     duracionSeg = d["duracionSeg"] | 8; emergenciaSeg = d["emergenciaSeg"] | 30; feriadoWeb = d["feriadoWeb"] | false; calNac = d["calNac"] | true;
     copiar(feriadoWebDia, sizeof feriadoWebDia, d["feriadoWebDia"] | "");
-    copiar(repoAct, sizeof repoAct, d["repo"] | GITHUB_REPO);
   }
   d.clear();
   if (leerJson("/horarios.json", d)) for (JsonObject o : d.as<JsonArray>()) {
@@ -429,7 +427,7 @@ int cmpVersion(const String& a, const String& b) {            // -1, 0, 1 compar
 int buscarVersion(String& error) {
   NetworkClientSecure cli; cli.useBuiltinCACertBundle(); HTTPClient http;
   http.useHTTP10(true); http.setTimeout(8000); http.setUserAgent("KyroTimbre/" VERSION);
-  if (!http.begin(cli, String("https://api.github.com/repos/") + repoAct + "/releases/latest")) { error = "No se pudo conectar con GitHub"; return 502; }
+  if (!http.begin(cli, String("https://api.github.com/repos/") + GITHUB_REPO + "/releases/latest")) { error = "No se pudo conectar con GitHub"; return 502; }
   http.addHeader("Accept", "application/vnd.github+json");
   int code = http.GET();
   if (code == 404) { http.end(); error = "Todavía no hay versiones publicadas en GitHub"; return 404; }

@@ -58,28 +58,12 @@ void apiHorariosPut() {
   memcpy(horarios, nuevos, sizeof(Horario) * n); nHor = n; guardarHorarios(); logf("Horarios guardados (%d)", n); enviarOk();
 }
 
-// "usuario/repositorio": letras, números, guion, guion bajo y punto, con una sola barra en el medio
-bool repoValido(const char* r) {
-  size_t n = strlen(r); if (n < 3 || n > 60) return false;
-  int barras = 0;
-  for (size_t i = 0; i < n; i++) {
-    char c = r[i];
-    if (c == '/') { barras++; if (i == 0 || i == n - 1) return false; }
-    else if (!(isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.')) return false;
-  }
-  return barras == 1;
-}
-void apiAjustesGet() { JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["repo"] = repoAct; d["repoPorDefecto"] = GITHUB_REPO; enviarJson(200, d); }
+void apiAjustesGet() { JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; enviarJson(200, d); }
 void apiAjustesPut() {
   JsonDocument c; leerCuerpo(c); int d = c["duracionSeg"] | 0, e = c["emergenciaSeg"] | 0;
   if (!(d >= 1 && d <= 60)) return enviarError(422, "El timbre puede sonar de 1 a 60 segundos");
   if (!(e >= 10 && e <= 120)) return enviarError(422, "La emergencia va de 10 a 120 segundos");
-  String r = repoAct;
-  if (!c["repo"].isNull()) {
-    r = c["repo"] | ""; r.trim(); if (!r.length()) r = GITHUB_REPO;                       // vacío = el de por defecto
-    if (!repoValido(r.c_str())) return enviarError(422, "El repositorio se escribe usuario/repositorio");
-  }
-  duracionSeg = d; emergenciaSeg = e; copiar(repoAct, sizeof repoAct, r.c_str()); guardarCfg(); logf("Ajustes guardados (actualizaciones desde %s)", repoAct); enviarOk();
+  duracionSeg = d; emergenciaSeg = e; guardarCfg(); logf("Ajustes guardados"); enviarOk();
 }
 
 /* ---------- calendario ---------- */

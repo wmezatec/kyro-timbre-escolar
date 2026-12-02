@@ -129,7 +129,7 @@ main { padding: 16px; max-width: 760px; margin: 0 auto; min-width: 0; }
 
 .acciones { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .gran {
-  position: relative; overflow: hidden; display: grid; gap: 2px; align-content: center; justify-items: center; min-height: 101px; padding: 14px;
+  position: relative; overflow: hidden; display: grid; gap: 2px; align-content: center; justify-items: center; min-height: 91px; padding: 14px;
   border-radius: 18px; box-shadow: var(--lift); text-align: center;
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
   transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .15s ease;

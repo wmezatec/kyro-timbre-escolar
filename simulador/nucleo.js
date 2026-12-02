@@ -13,7 +13,7 @@
 
   const nuevo = () => ({
     horarios: root.PLANTILLAS.armar('manana'),
-    ajustes: { duracionSeg: 8, emergenciaSeg: 30, repo: 'wmezatec/kyro-timbre-escolar' },
+    ajustes: { duracionSeg: 8, emergenciaSeg: 30 },
     ssid: 'Colegio-Docentes', feriadoWeb: false, feriadoWebDia: null,
     calendario: { nac: true, manual: {} },
   });
@@ -22,7 +22,7 @@
   try { const g = root.localStorage && root.localStorage.getItem(KEY); if (g) S = Object.assign(nuevo(), JSON.parse(g)); } catch (e) { /* sin almacenamiento */ }
   const guardar = () => { try { root.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* nada */ } };
   // si lo guardado es de una versión vieja (toques corto / normal / largo), se pasa al modelo nuevo: un solo sonido continuo
-  S.ajustes = { duracionSeg: Number(S.ajustes && S.ajustes.duracionSeg) || 8, emergenciaSeg: Number(S.ajustes && S.ajustes.emergenciaSeg) || 30, repo: String((S.ajustes && S.ajustes.repo) || 'wmezatec/kyro-timbre-escolar') };
+  S.ajustes = { duracionSeg: Number(S.ajustes && S.ajustes.duracionSeg) || 8, emergenciaSeg: Number(S.ajustes && S.ajustes.emergenciaSeg) || 30 };
   S.horarios.forEach((e) => { delete e.patron; });
 
   /* ---- hardware virtual ---- */
@@ -245,13 +245,11 @@
         guardar(); log(`Horarios guardados (${S.horarios.length})`);
         return R(200, { ok: true });
       }
-      case 'GET /ajustes': return R(200, { ...S.ajustes, repoPorDefecto: 'wmezatec/kyro-timbre-escolar' });
+      case 'GET /ajustes': return R(200, S.ajustes);
       case 'PUT /ajustes':
         if (!(c.duracionSeg >= 1 && c.duracionSeg <= 60)) return R(422, { error: 'El timbre puede sonar de 1 a 60 segundos' });
         if (!(c.emergenciaSeg >= 10 && c.emergenciaSeg <= 120)) return R(422, { error: 'La emergencia va de 10 a 120 segundos' });
-        const repo = String(c.repo === undefined ? S.ajustes.repo : c.repo).trim() || 'wmezatec/kyro-timbre-escolar';
-        if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.length > 60) return R(422, { error: 'El repositorio se escribe usuario/repositorio' });
-        S.ajustes = { duracionSeg: c.duracionSeg, emergenciaSeg: c.emergenciaSeg, repo };
+        S.ajustes = { duracionSeg: c.duracionSeg, emergenciaSeg: c.emergenciaSeg };
         guardar(); log('Ajustes guardados');
         return R(200, { ok: true });
       case 'GET /calendario': {

@@ -137,7 +137,7 @@
     if (e.silencio) { u.drawBox(0, 47, 128, 17); u.setDrawColor(0); centrado('HOY NO SUENA', 60, F(TIT, 3, 3), 122); u.setDrawColor(1); }
     else if (e.proximo) {
       const p = e.proximo;
-      cartel(`Próximo timbre ${p.hora} - ${p.etiqueta}`, 62, t);                    // sin el día
+      cartel(`Próximo ${p.hora} - ${p.etiqueta}`, 62, t);                            // "Próximo 08:10 - Entrada", sin el día
     } else { u.setFont('helvB10_tf'); centrado('Sin horarios', 62, TXT.slice(0, 2)); }
   }
 

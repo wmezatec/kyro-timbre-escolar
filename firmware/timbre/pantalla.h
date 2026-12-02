@@ -146,7 +146,7 @@ void pHora() {
   if (silencioAhora()) { u8g2.drawBox(0, 47, 128, 17); u8g2.setDrawColor(0); centrado("HOY NO SUENA", 60, F_TIT + 3, 3, 122); u8g2.setDrawColor(1); }
   else {
     Proximo p; if (proximo(p)) {
-      char t[112]; snprintf(t, sizeof t, "Próximo timbre %s - %s", p.hora, p.etiqueta);                        // sin el día
+      char t[112]; snprintf(t, sizeof t, "Próximo %s - %s", p.hora, p.etiqueta);                                // "Próximo 08:10 - Entrada", sin el día
       cartel(t, 62);
     } else { u8g2.setFont(u8g2_font_helvB10_tf); centrado("Sin horarios", 62, F_TXT, 2); }
   }

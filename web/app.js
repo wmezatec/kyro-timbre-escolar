@@ -446,11 +446,9 @@ function renderAjustes() {
   if (!ajustes) return;
   $('#aj-dur').value = String(ajustes.duracionSeg);
   $('#aj-emerg').value = String(ajustes.emergenciaSeg);
-  if (document.activeElement !== $('#aj-repo')) $('#aj-repo').value = ajustes.repo || '';
 }
 $('#aj-dur').addEventListener('change', (ev) => { ajustes.duracionSeg = Number(ev.target.value); guardarAjustes(); });
 $('#aj-emerg').addEventListener('change', (ev) => { ajustes.emergenciaSeg = Number(ev.target.value); guardarAjustes(); });
-$('#aj-repo').addEventListener('change', (ev) => { ajustes.repo = ev.target.value.trim(); guardarAjustes(); });      // vacío = el de por defecto
 
 function guardarAjustes() {
   clearTimeout(tAjustes);
