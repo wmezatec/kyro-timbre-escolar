@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+perfil*/
+firmware/timbre/build/
+.claude/

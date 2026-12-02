@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Placas a escala real</title>
+<style>
+  :root { --crema:#fffaf0; --papel:#efe8d8; --tinta:#16130f; --verde:#2b6b58; --rojo:#d9381a; --amarillo:#ffe14d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--crema); color: var(--tinta); font: 15px/1.45 Archivo, system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 26px; margin: 8px 0 4px; }
+  h2 { font-size: 18px; margin: 28px 0 8px; }
+  p { margin: 6px 0; max-width: 70ch; }
+  .barra { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 14px 0; }
+  button, label.opc { border: 2px solid var(--tinta); background: var(--papel); color: var(--tinta); font: inherit; font-weight: 700; padding: 6px 12px; box-shadow: 3px 3px 0 var(--tinta); cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--amarillo); }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
+  .ajuste { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .ajuste input { width: 120px; accent-color: var(--verde); }
+  .ajuste output { min-width: 4.5ch; }
+  .plano { overflow: auto; background: #fff; border: 2px solid var(--tinta); box-shadow: 4px 4px 0 var(--tinta); padding: 10px; width: fit-content; max-width: 100%; }
+  svg { display: block; }
+  svg text { font-family: Archivo, system-ui, sans-serif; fill: var(--tinta); }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { border: 1px solid var(--tinta); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--papel); }
+  .dato { font-weight: 700; font-size: 17px; }
+  .nota { background: var(--amarillo); border: 2px solid var(--tinta); padding: 8px 12px; margin: 14px 0; }
+  @media print {
+    @page { size: A4; margin: 5mm; }
+    body { background: #fff; }
+    main { max-width: none; padding: 0; }
+    .barra, .nota, table, p, h1 { display: none; }
+    h2 { margin: 0 0 2mm; font-size: 10pt; }
+    .plano { box-shadow: none; border: 0; padding: 0; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Placas a escala real</h1>
+  <p>Todo en milímetros y a tamaño natural: <b>1 mm del dibujo = 1 mm de la pieza</b>. Para que el 1:1 sea exacto, imprimí la página (Ctrl+P, escala 100 %) y comprobá que la regla mida 10 cm. En pantalla el tamaño depende del zoom y del monitor.</p>
+
+  <div class="barra" role="group" aria-label="Acomodo">
+    <button id="b-vert" aria-pressed="true">Caja 200 × 150 × 80 parada</button>
+    <button id="b-min" aria-pressed="false">Lo más chico posible</button>
+    <button id="b-comp" aria-pressed="false">Compacto en caja de 200</button>
+    <button id="b-aire" aria-pressed="false">Con aire en caja de 200</button>
+    <label class="opc"><input type="checkbox" id="c-med" checked> Medidas</label>
+  </div>
+  <div class="barra" id="ajustes" role="group" aria-label="Márgenes del cálculo">
+    <label class="ajuste">Aire entre piezas <input type="range" id="r-gap" min="2" max="10" value="4"><output id="o-gap"></output></label>
+    <label class="ajuste">Margen a la pared <input type="range" id="r-mar" min="6" max="14" value="8"><output id="o-mar"></output></label>
+    <label class="ajuste">Entre botones <input type="range" id="r-pas" min="36" max="60" value="42"><output id="o-pas"></output></label>
+    <label class="ajuste">Fondo del botón <input type="range" id="r-pro" min="30" max="70" value="60"><output id="o-pro"></output></label>
+  </div>
+  <p id="resumen" class="dato"></p>
+  <p id="detalle"></p>
+
+  <h2>Fondo de la caja (visto desde arriba, tapa abierta)</h2>
+  <div class="plano"><svg id="fondo" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Placas dentro del fondo de la caja"></svg></div>
+
+  <h2>Tapa (vista desde adentro): pantalla y botones</h2>
+  <div class="plano"><svg id="tapa" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pantalla y botones en la tapa"></svg></div>
+
+  <div class="nota">La tapa se ve <b>desde adentro</b>, como cuando la abrís y la apoyás al lado del fondo. Los botones y la pantalla van pegados a la tapa, así que en altura <b>se suman a las placas</b> que quedan debajo: botón 60 mm + placa 20 mm = 80 mm de profundidad interior como mínimo; en la caja parada de 80 mm (70 por dentro) eso no entra, por eso allí las placas van fuera de la zona de los botones. La profundidad de los botones hay que medirla al recibirlos. La tecla ON/OFF también entra unos 25 mm hacia adentro desde el costado de entrada de los cables.</div>
+
+  <h2>Piezas</h2>
+  <table>
+    <thead><tr><th>Placa</th><th>Largo × ancho</th><th>Alto</th><th>Dónde va</th></tr></thead>
+    <tbody id="tabla"></tbody>
+  </table>
+  <p>Las medidas son las típicas de cada módulo; varían entre vendedores. Medir la placa real antes de taladrar. La placa de LED (4 transistores) es una propuesta: una placa perforada de 40 × 30 mm soldada a mano. El cálculo no deja lugar para el capacitor ni la pila: el capacitor se suelda sobre los pines del ESP32 y la pila va debajo del reloj.</p>
+</main>
+
+<script>
+'use strict';
+const NS = 'http://www.w3.org/2000/svg';
+const $ = (id) => document.getElementById(id);
+function el(padre, tag, attrs = {}, texto) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (texto !== undefined) e.textContent = texto;
+  padre.appendChild(e); return e;
+}
+
+// ancho (w) y alto (h) en el plano, medidas en mm; alto3d = altura real de la pieza
+const P = {
+  esp:   { nombre: 'ESP32 DevKit (38 pines)', w: 55, h: 28, alto3d: 15, color: '#2b6b58', donde: 'cerebro: relé, botones, LED, reloj y pantalla' },
+  rele:  { nombre: 'Módulo relé 1 canal',      w: 50, h: 26, alto3d: 19, color: '#1f5fa8', donde: 'reemplaza al pulsador de 12 V del timbre' },
+  rtc:   { nombre: 'Reloj DS3231',             w: 38, h: 22, alto3d: 14, color: '#2b6b58', donde: 'hora con pila; la pila va por debajo' },
+  led:   { nombre: 'Placa de LED (4 transistores)', w: 40, h: 30, alto3d: 12, color: '#b8893a', donde: 'maneja el LED de cada botón y el buzzer' },
+  hlk:   { nombre: 'Fuente HLK-5M05 (220 V → 5 V)', w: 38, h: 23, alto3d: 18, color: '#2a2a2a', donde: 'zona de 220 V, al lado de la entrada' },
+  fus:   { nombre: 'Portafusible 5×20',        w: 27, h: 9,  alto3d: 12, color: '#7a4a2a', donde: 'zona de 220 V, antes de la tecla y la fuente' },
+  oled:  { nombre: 'Pantalla OLED 1,3" (SH1106)', w: 37, h: 36, alto3d: 5, color: '#2b6b58', donde: 'pegada a la tapa, detrás de la ventana' },
+  bz:    { nombre: 'Buzzer interno (Ø 12)',    w: 12, h: 12, alto3d: 9.5, color: '#16130f', donde: 'suena junto con el timbre' },
+};
+const PIEZAS_FONDO = ['esp', 'rele', 'rtc', 'led', 'hlk', 'fus', 'bz'];
+const PARED = 5, BOTON = 34;                         // pared de la caja y brida del botón arcade (el agujero es de 30)
+
+/* ---------- acomodos fijos dentro de una caja de 200 × 200 ---------- */
+const o = [14, 93];
+const AIRE = {
+  nombre: 'Con aire en caja de 200', caja: [200, 200], paso: 60,
+  pos: { esp: [16, 16], rele: [79, 17], rtc: [137, 18], led: [16, 60], bz: [89, 69], hlk: [16, 135], fus: [66, 142] },
+  barrera: 105,
+};
+const COMP = {
+  nombre: 'Compacto en caja de 200', caja: [200, 200], paso: 60,
+  pos: { esp: [o[0], o[1]], led: [o[0] + 60, o[1]], bz: [o[0] + 103, o[1] + 8], rele: [o[0], o[1] + 33], rtc: [o[0] + 60, o[1] + 38], hlk: [o[0], o[1] + 70], fus: [o[0] + 45, o[1] + 74] },
+  barrera: o[1] + 64,
+};
+
+/* ---------- buscador del acomodo más chico ---------- */
+// Prueba todos los órdenes y giros de 90° de las piezas y las apoya de a una en el rincón más arriba y a la izquierda que
+// quede libre. La fuente de 220 V y su fusible van juntos en un bloque con un hueco extra alrededor (para el tabique).
+function buscar(gap, margen, paso, lim) {
+  const pad = 5;                                          // hueco extra alrededor del bloque de 220 V
+  const lidW = 2 * paso + BOTON + 2 * margen, lidH = margen + 36 + 6 + BOTON + margen;   // lo que pide la tapa
+  const base = [['esp'], ['rele'], ['rtc'], ['led'], ['bz']].map(([k]) => ({ k, w: P[k].w, h: P[k].h }));
+  const hlk = P.hlk, fus = P.fus;
+  const bloques = [
+    { k: 'v220', w: hlk.w + gap + fus.w, h: hlk.h, partes: [['hlk', 0, 0], ['fus', hlk.w + gap, (hlk.h - fus.h) / 2]] },
+    { k: 'v220', w: hlk.w, h: hlk.h + gap + fus.h, partes: [['hlk', 0, 0], ['fus', (hlk.w - fus.w) / 2, hlk.h + gap]] },
+  ].map((b) => ({ ...b, w: b.w + 2 * pad, h: b.h + 2 * pad, pad }));
+  let mejor = null;
+
+  for (const bloque of bloques) {
+    const items = [...base, bloque].map((it) => ({ ...it, iw: it.w + gap, ih: it.h + gap }));
+    const n = items.length;
+    const ancho0 = Math.max(...items.map((it) => Math.min(it.iw, it.ih)));
+    for (let Wmax = Math.max(60, ancho0); Wmax <= (lim ? lim.W + gap : 190); Wmax += 3) {
+      const orden = [], usado = new Array(n).fill(false), giro = new Array(n).fill(0);
+      const colocados = [];
+      (function rec(prof) {
+        if (prof === n) {
+          let W = 0, H = 0;
+          colocados.forEach((c) => { W = Math.max(W, c.x + c.w); H = Math.max(H, c.y + c.h); });
+          W -= gap; H -= gap;
+          if (lim && (W > lim.W || H > lim.H)) return;
+          const iw = Math.max(W + 2 * margen, lidW), ih = Math.max(H + 2 * margen, lidH);
+          const score = lim ? W * H + (W + H) * 0.01 : iw * ih + (iw + ih) * 0.01;
+          if (!mejor || score < mejor.score) mejor = { score, W, H, iw, ih, colocados: colocados.map((c) => ({ ...c })), bloque };
+          return;
+        }
+        for (let i = 0; i < n; i++) {
+          if (usado[i]) continue;
+          const it = items[i];
+          for (let r = 0; r < (it.k === 'bz' || it.iw === it.ih ? 1 : 2); r++) {
+            const w = r ? it.ih : it.iw, h = r ? it.iw : it.ih;
+            if (w > Wmax) continue;
+            // candidatos: el rincón y las esquinas de lo ya colocado
+            let pm = null;
+            const cand = [[0, 0]];
+            colocados.forEach((c) => { cand.push([c.x + c.w, c.y], [c.x, c.y + c.h]); });
+            for (const [x, y] of cand) {
+              if (x + w > Wmax) continue;
+              let libre = true;
+              for (const c of colocados) if (x < c.x + c.w && x + w > c.x && y < c.y + c.h && y + h > c.y) { libre = false; break; }
+              if (libre && (!pm || y < pm[1] || (y === pm[1] && x < pm[0]))) pm = [x, y];
+            }
+            if (!pm) continue;
+            usado[i] = true; colocados.push({ i, it, r, x: pm[0], y: pm[1], w, h });
+            rec(prof + 1);
+            colocados.pop(); usado[i] = false;
+          }
+        }
+      })(0);
+    }
+  }
+  return mejor ? resultadoBuscar(mejor, gap, margen, paso, lim) : null;
+}
+
+function resultadoBuscar(m, gap, margen, paso, lim) {
+  // se pasa a coordenadas de la caja: la fuente de 220 V queda del lado de abajo (donde entra el cable)
+  let piezas = [];
+  m.colocados.forEach((c) => {
+    const w = c.w - gap, h = c.h - gap;                  // medida sin el aire
+    if (c.it.k === 'v220') {
+      const b = c.it, pad = b.pad;
+      b.partes.forEach(([k, px, py]) => {
+        const pw = P[k].w, ph = P[k].h;
+        if (!c.r) piezas.push({ k, x: c.x + pad + px, y: c.y + pad + py, rot: false });
+        else piezas.push({ k, x: c.x + pad + py, y: c.y + pad + px, rot: true });
+      });
+      piezas.zona = { x: c.x, y: c.y, w, h };
+    } else piezas.push({ k: c.it.k, x: c.x, y: c.y, rot: !!c.r });
+  });
+  const zona = piezas.zona;
+  let flip = lim ? zona.y + zona.h / 2 > m.H / 2 : zona.y + zona.h / 2 < m.H / 2;   // la entrada de 220 V queda abajo (o arriba, en la caja parada)
+  const lista = piezas.map((p) => {
+    const w = p.rot ? P[p.k].h : P[p.k].w, h = p.rot ? P[p.k].w : P[p.k].h;
+    return { ...p, y: flip ? m.H - p.y - h : p.y };
+  });
+  const z = { ...zona, y: flip ? m.H - zona.y - zona.h : zona.y };
+  const dx = lim ? PARED + margen + (lim.W - m.W) / 2 : PARED + (m.iw - m.W) / 2, dy = lim ? PARED + margen : PARED + (m.ih - m.H) / 2;
+  const pos = {};
+  lista.forEach((p) => { pos[p.k] = [p.x + dx, p.y + dy, p.rot]; });
+  if (lim) return { pos, zona: { x: z.x + dx, y: z.y + dy, w: z.w, h: z.h }, bbox: [m.W, m.H] };
+  return {
+    nombre: 'Lo más chico posible', caja: [m.iw + 2 * PARED, m.ih + 2 * PARED], paso, pos,
+    zona: { x: z.x + dx - 0, y: z.y + dy - 0, w: z.w, h: z.h }, bbox: [m.W, m.H], margen,
+  };
+}
+
+/* ---------- dibujo de una pieza (a tamaño real, con giro opcional) ---------- */
+let modo = null, medidas = true;
+function pieza(g, k, X, Y, rot) {
+  const p = P[k], w = rot ? p.h : p.w, h = rot ? p.w : p.h;
+  const gr = el(g, 'g', { transform: rot ? `translate(${X + p.h},${Y}) rotate(90)` : `translate(${X},${Y})` });
+  const x = 0, y = 0, W = p.w, H = p.h;
+  if (k === 'bz') {
+    el(gr, 'circle', { cx: 6, cy: 6, r: 6, fill: p.color, stroke: '#16130f', 'stroke-width': .4 });
+    el(gr, 'circle', { cx: 6, cy: 6, r: 1.5, fill: '#fffaf0' });
+  } else {
+    el(gr, 'rect', { x, y, width: W, height: H, rx: 1.5, fill: p.color, stroke: '#16130f', 'stroke-width': .5 });
+    if (k === 'esp') { el(gr, 'rect', { x: 2, y: 5, width: 20, height: 18, fill: '#b8b8b8', stroke: '#16130f', 'stroke-width': .3 }); el(gr, 'rect', { x: W - 1, y: 9, width: 3, height: 10, fill: '#cfcfcf', stroke: '#16130f', 'stroke-width': .3 }); }
+    if (k === 'rele') { el(gr, 'rect', { x: 3, y: 4, width: 19, height: 17, fill: '#2d6fc0', stroke: '#16130f', 'stroke-width': .3 }); [[2.5, 2.5], [W - 2.5, 2.5], [2.5, H - 2.5], [W - 2.5, H - 2.5]].forEach(([dx, dy]) => el(gr, 'circle', { cx: dx, cy: dy, r: 1.5, fill: '#fffaf0', stroke: '#16130f', 'stroke-width': .3 })); el(gr, 'rect', { x: W - 16, y: 3, width: 14, height: 8, fill: '#ffe14d', stroke: '#16130f', 'stroke-width': .3 }); }
+    if (k === 'rtc') el(gr, 'circle', { cx: 26, cy: 11, r: 8.5, fill: '#cfcfcf', stroke: '#16130f', 'stroke-width': .3 });
+    if (k === 'oled') el(gr, 'rect', { x: 3.5, y: 4, width: 30, height: 15, fill: '#04060a', stroke: '#16130f', 'stroke-width': .3 });
+    const t = { esp: 'ESP32', rele: 'Relé', rtc: 'DS3231', led: 'LED + buzzer', hlk: 'HLK-5M05', fus: 'fusible', oled: 'OLED' }[k];
+    const tx = k === 'esp' ? W * 0.62 : k === 'rtc' ? 9 : k === 'rele' ? W - 9 : W / 2;
+    const ty = k === 'fus' ? H / 2 + 1.2 : H - 2.6;
+    el(gr, 'text', { x: tx, y: ty, 'text-anchor': 'middle', 'font-size': 3.4, style: 'fill:#fffaf0;font-weight:700' }, t);
+  }
+  if (medidas) el(g, 'text', { x: X + w / 2, y: Y - 1.3, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, k === 'bz' ? 'Ø12' : p.w + ' × ' + p.h);
+}
+
+function tamanoSvg(s, w, h) { s.setAttribute('viewBox', `-5 -5 ${w + 10} ${h + 10}`); s.setAttribute('width', (w + 10) + 'mm'); s.setAttribute('height', (h + 10) + 'mm'); s.style.maxWidth = 'none'; }
+
+function dibujarFondo() {
+  const s = $('fondo'); s.innerHTML = '';
+  const [BW, BH] = modo.caja, extra = 42, arriba = modo.entrada === 'arriba';
+  if (arriba) { const t = BH + extra + 22; s.setAttribute('viewBox', `-5 ${-extra - 5} ${BW + 10} ${t}`); s.setAttribute('width', (BW + 10) + 'mm'); s.setAttribute('height', t + 'mm'); s.style.maxWidth = 'none'; }
+  else tamanoSvg(s, BW, BH + extra);
+  el(s, 'rect', { x: 0, y: 0, width: BW, height: BH, rx: 6, fill: '#efe8d8', stroke: '#16130f', 'stroke-width': 1 });
+  el(s, 'rect', { x: PARED, y: PARED, width: BW - 2 * PARED, height: BH - 2 * PARED, rx: 3, fill: 'none', stroke: '#16130f', 'stroke-width': .4, 'stroke-dasharray': '2 2' });
+  [[PARED + 4, PARED + 4], [BW - PARED - 4, PARED + 4], [PARED + 4, BH - PARED - 4], [BW - PARED - 4, BH - PARED - 4]].forEach(([x, y]) => { el(s, 'circle', { cx: x, cy: y, r: 4, fill: '#cfc6b0', stroke: '#16130f', 'stroke-width': .4 }); el(s, 'circle', { cx: x, cy: y, r: 1.4, fill: '#fffaf0', stroke: '#16130f', 'stroke-width': .3 }); });
+  // zona de 220 V
+  if (modo.zona) {
+    const z = modo.zona;
+    el(s, 'rect', { x: z.x, y: z.y, width: z.w, height: z.h, rx: 2, fill: '#d9381a', 'fill-opacity': .1, stroke: '#d9381a', 'stroke-width': .6, 'stroke-dasharray': '3 2' });
+    el(s, 'text', { x: z.x + z.w - 1.5, y: z.y + z.h - 1.2, 'text-anchor': 'end', 'font-size': 3, style: 'fill:#d9381a;font-weight:700' }, '220 V');
+  } else {
+    const b = modo.barrera;
+    el(s, 'rect', { x: PARED, y: b, width: BW - 2 * PARED, height: BH - PARED - b, fill: '#d9381a', 'fill-opacity': .08 });
+    el(s, 'line', { x1: PARED, y1: b, x2: BW - PARED, y2: b, stroke: '#d9381a', 'stroke-width': .6, 'stroke-dasharray': '3 2' });
+    el(s, 'text', { x: BW - 8, y: b + 5, 'text-anchor': 'end', 'font-size': 3.6, style: 'fill:#d9381a;font-weight:700' }, 'zona de 220 V (abajo, cerca de la entrada)');
+    el(s, 'text', { x: BW - 8, y: b - 2, 'text-anchor': 'end', 'font-size': 3.6, style: 'fill:#2b6b58;font-weight:700' }, 'zona de 5 V y señales');
+  }
+  if (modo.botones) {
+    modo.botones.forEach(([cx, cy]) => el(s, 'circle', { cx, cy, r: BOTON / 2, fill: '#d9381a', 'fill-opacity': .08, stroke: '#d9381a', 'stroke-width': .5, 'stroke-dasharray': '2 1.5' }));
+    el(s, 'text', { x: BW / 2, y: BH - PARED - 2, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, 'botones: ' + $('r-pro').value + ' mm de fondo, no pueden tener placas debajo');
+  }
+  const g = el(s, 'g');
+  if (modo.pos) PIEZAS_FONDO.forEach((k) => pieza(g, k, modo.pos[k][0], modo.pos[k][1], !!modo.pos[k][2]));
+  // cuadro que encierra las placas
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  if (modo.pos) PIEZAS_FONDO.forEach((k) => { const [x, y, r] = modo.pos[k], w = r ? P[k].h : P[k].w, h = r ? P[k].w : P[k].h; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); });
+  if (modo.zona && modo.pos) { x0 = Math.min(x0, modo.zona.x); y0 = Math.min(y0, modo.zona.y); x1 = Math.max(x1, modo.zona.x + modo.zona.w); y1 = Math.max(y1, modo.zona.y + modo.zona.h); }
+  if (modo.pos) el(s, 'rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, fill: 'none', stroke: '#16130f', 'stroke-width': .5, 'stroke-dasharray': '1.5 1.5' });
+  modo.ocupa = modo.pos ? [Math.round(x1 - x0 + 2), Math.round(y1 - y0 + 2)] : [0, 0];
+  // costado de abajo: prensacables y tecla
+  const yb = arriba ? -4 : BH, sg = arriba ? -1 : 1, off = arriba ? 0 : 4;      // costado de entrada: arriba en la caja parada
+  el(s, 'rect', { x: 0, y: yb, width: BW, height: 4, fill: '#16130f' });
+  const gl = (cx, txt) => { el(s, 'circle', { cx, cy: yb + off + sg * 12, r: 7.5, fill: '#fff', stroke: '#16130f', 'stroke-width': .6 }); el(s, 'text', { x: cx, y: arriba ? yb - 22 : yb + 24, 'text-anchor': 'middle', 'font-size': 3 }, txt); };
+  const gx = Math.max(16, BW / 2 - 40 + (arriba ? 6 : 0));
+  gl(gx, 'PG9 · 220 V'); gl(gx + 28, 'PG9 · timbre');
+  const ty0 = arriba ? yb - 24 : yb + 6;
+  el(s, 'rect', { x: gx + 50, y: ty0, width: 30, height: 22, rx: 2, fill: '#fff', stroke: '#16130f', 'stroke-width': .6 });
+  el(s, 'text', { x: gx + 65, y: ty0 + 13, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700' }, 'ON/OFF');
+  el(s, 'text', { x: gx + 65, y: arriba ? ty0 - 1.5 : ty0 + 27, 'text-anchor': 'middle', 'font-size': 3 }, '30 × 22');
+  // regla de 100 mm
+  const ry = arriba ? BH + 12 : BH + extra - 3;
+  el(s, 'line', { x1: 0, y1: ry, x2: 100, y2: ry, stroke: '#16130f', 'stroke-width': .8 });
+  for (let i = 0; i <= 10; i++) el(s, 'line', { x1: i * 10, y1: ry - 2.5, x2: i * 10, y2: ry, stroke: '#16130f', 'stroke-width': .5 });
+  el(s, 'text', { x: 104, y: ry + 1, 'font-size': 3.6, style: 'font-weight:700' }, 'regla: 100 mm');
+  if (medidas) {
+    el(s, 'text', { x: BW / 2, y: arriba ? BH + 5.5 : -1.2, 'text-anchor': 'middle', 'font-size': 3.6, style: 'fill:#d9381a;font-weight:700' }, 'ancho ' + Math.round(BW) + ' mm');
+    el(s, 'text', { transform: `translate(-1.5 ${BH / 2}) rotate(-90)`, 'text-anchor': 'middle', 'font-size': 3.6, style: 'fill:#d9381a;font-weight:700' }, 'largo ' + Math.round(BH) + ' mm');
+  }
+}
+
+function dibujarTapa() {
+  const s = $('tapa'); s.innerHTML = '';
+  const [BW, BH] = modo.caja, fija = !modo.zona;
+  tamanoSvg(s, BW, BH);
+  el(s, 'rect', { x: 0, y: 0, width: BW, height: BH, rx: 6, fill: '#efe8d8', stroke: '#16130f', 'stroke-width': 1 });
+  [[PARED + 4, PARED + 4], [BW - PARED - 4, PARED + 4], [PARED + 4, BH - PARED - 4], [BW - PARED - 4, BH - PARED - 4]].forEach(([x, y]) => el(s, 'circle', { cx: x, cy: y, r: 2.2, fill: '#fffaf0', stroke: '#16130f', 'stroke-width': .4 }));
+  const cx0 = BW / 2, grupo = 36 + 6 + BOTON;
+  const vert = !!modo.botones;
+  const oy = vert ? modo.oledY : fija ? 36 : (BH - grupo) / 2, by = vert ? modo.botones[0][1] : fija ? 140 : oy + 36 + 6 + BOTON / 2;
+  if (fija && !vert) el(s, 'text', { x: cx0, y: 22, 'text-anchor': 'middle', 'font-size': 9, style: 'font-weight:900' }, 'KYRO TIMBRE');
+  const g = el(s, 'g'); pieza(g, 'oled', cx0 - 18.5, oy, false);
+  el(s, 'rect', { x: cx0 - 17, y: oy + 6.5, width: 34, height: 19, fill: 'none', stroke: '#d9381a', 'stroke-width': .6 });
+  (vert ? modo.botones : [[-1, 'Manual'], [0, 'Feriado'], [1, 'Emergencia']].map(([i, t]) => [cx0 + i * modo.paso, by, t])).forEach(([cx, cy, t]) => {
+    const i = t === 'Feriado' ? 0 : 1;
+    el(s, 'circle', { cx, cy, r: BOTON / 2, fill: 'none', stroke: '#16130f', 'stroke-width': .4, 'stroke-dasharray': '1.5 1.5' });
+    el(s, 'circle', { cx, cy, r: 15, fill: i === 0 ? '#ffe14d' : '#fffaf0', stroke: '#16130f', 'stroke-width': .8 });
+    el(s, 'text', { x: cx, y: cy + 1.3, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700' }, t);
+  });
+  if (medidas) {
+    const sub = vert ? by + BOTON / 2 + 3.5 : fija ? 162 : by + BOTON / 2 + 4;
+    el(s, 'text', { x: cx0, y: sub, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, 'agujeros Ø 30 · ' + modo.paso + ' mm entre centros (brida ≈ 34)');
+    el(s, 'text', { x: cx0, y: oy + 36 + 3.5, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, 'ventana 34 × 19');
+  }
+}
+
+function tabla() {
+  const filas = ['esp', 'rele', 'rtc', 'led', 'hlk', 'fus', 'oled', 'bz'];
+  $('tabla').innerHTML = filas.map((k) => { const p = P[k]; return '<tr><td>' + p.nombre + '</td><td>' + p.w + ' × ' + p.h + ' mm</td><td>' + p.alto3d + ' mm</td><td>' + p.donde + '</td></tr>'; }).join('')
+    + '<tr><td>Botón arcade con LED (×3)</td><td>agujero Ø 30 mm</td><td>hasta 60 mm</td><td>en la tapa</td></tr>';
+}
+
+// profundidad: el botón (se apoya en la tapa) + la placa más alta que queda debajo + 3 mm de aire
+function profundidad() {
+  const placa = Math.max(...PIEZAS_FONDO.map((k) => P[k].alto3d)), boton = +$('r-pro').value, dentro = boton + placa + 3;
+  return { boton, placa, dentro, fuera: dentro + 2 * PARED };
+}
+function resumen() {
+  const [BW, BH] = modo.caja, a = modo.ocupa, d = profundidad();
+  if (modo.botones) {
+    const dentro = modo.profundidad - 2 * PARED, nec = d.boton + 3, hay = !!modo.pos;
+    $('resumen').textContent = hay ? `Caja de ${BW} × ${BH} × ${modo.profundidad} mm (ancho × largo × profundidad), parada: las placas entran.` : 'En esa caja las placas no entran con estos márgenes: bajá el aire, el margen o la separación entre botones.';
+    $('detalle').textContent = (hay ? `Las placas ocupan ${a[0]} × ${a[1]} mm, arriba, y los botones quedan abajo en triángulo. ` : '') + `Profundidad: por dentro hay ${dentro} mm y los botones piden ${nec} mm (${d.boton} + 3 de aire): ${dentro >= nec ? 'alcanza, con ' + (dentro - nec) + ' mm de sobra' : 'NO alcanza'}. Las placas no pueden ir debajo de los botones (${d.boton} + ${d.placa} = ${d.boton + d.placa} mm > ${dentro} mm), por eso van todas arriba, y la entrada de 220 V y la tecla ON/OFF van en el costado de arriba.`;
+    return;
+  }
+  const alto = `Profundidad: ${d.dentro} mm por dentro (botón ${d.boton} + placa más alta ${d.placa} + 3 de aire), ≈ ${d.fuera} mm por fuera.`;
+  if (modo.zona) {
+    const iw = BW - 2 * PARED, ih = BH - 2 * PARED;
+    $('resumen').textContent = `Caja mínima por fuera: ancho ${Math.round(BW)} mm × largo ${Math.round(BH)} mm (profundidad ${d.fuera} mm). Por dentro: ancho ${Math.round(iw)} × largo ${Math.round(ih)} mm.`;
+    $('detalle').textContent = `Las placas ocupan ${a[0]} × ${a[1]} mm con ${$('r-gap').value} mm entre piezas y ${$('r-mar').value} mm a la pared. ${alto} Se compra una caja con el interior igual o mayor que esas medidas.`;
+  } else {
+    $('resumen').textContent = `${modo.nombre}: las placas ocupan ${a[0]} × ${a[1]} mm (${Math.round(100 * a[0] * a[1] / (190 * 190))} % de la base útil de 190 × 190 mm).`;
+    $('detalle').textContent = alto + ' La caja de 200 × 200 × 100 la cubre.';
+  }
+}
+
+let calculando = false, seleccion = 'vert';
+function elegir(nombre) {
+  seleccion = nombre; $('b-vert').setAttribute('aria-pressed', nombre === 'vert'); $('b-min').setAttribute('aria-pressed', nombre === 'min'); $('b-comp').setAttribute('aria-pressed', nombre === 'comp'); $('b-aire').setAttribute('aria-pressed', nombre === 'aire');
+  $('ajustes').style.display = nombre === 'min' || nombre === 'vert' ? '' : 'none';
+  if (nombre !== 'min' && nombre !== 'vert') { modo = nombre === 'comp' ? COMP : AIRE; todo(); return; }
+  if (calculando) return;
+  calculando = true; $('resumen').textContent = 'Calculando el mejor acomodo…';
+  setTimeout(() => {
+    const gap = +$('r-gap').value, mar = +$('r-mar').value, pas = +$('r-pas').value;
+    if (nombre === 'vert') {
+      const BW = 150, BH = 200, by = BH - PARED - mar - BOTON / 2, ay = by - pas * 0.866;
+      const lim = { W: BW - 2 * PARED - 2 * mar, H: ay - BOTON / 2 - gap - (PARED + mar) };
+      const r = buscar(gap, mar, pas, lim);
+      modo = { nombre: 'Caja 200 × 150 × 80 parada', caja: [BW, BH], paso: pas, entrada: 'arriba', profundidad: 80, oledY: PARED + mar,
+        botones: [[BW / 2 - pas / 2, by, 'Manual'], [BW / 2 + pas / 2, by, 'Emergencia'], [BW / 2, ay, 'Feriado']],
+        pos: r && r.pos, zona: r && r.zona };
+    } else modo = buscar(gap, mar, pas);
+    calculando = false; todo();
+  }, 30);
+}
+function todo() { dibujarFondo(); dibujarTapa(); resumen(); }
+$('b-vert').onclick = () => elegir('vert');
+$('b-min').onclick = () => elegir('min');
+$('b-comp').onclick = () => elegir('comp');
+$('b-aire').onclick = () => elegir('aire');
+$('c-med').onchange = (e) => { medidas = e.target.checked; todo(); };
+[['r-gap', 'o-gap'], ['r-mar', 'o-mar'], ['r-pas', 'o-pas'], ['r-pro', 'o-pro']].forEach(([r, o2]) => {
+  const act = () => { $(o2).textContent = $(r).value + ' mm'; };
+  act(); $(r).oninput = act; $(r).onchange = () => elegir(seleccion === 'vert' ? 'vert' : 'min');
+});
+tabla(); elegir('vert');
+</script>
+</body>
+</html>

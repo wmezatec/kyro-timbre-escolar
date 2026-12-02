@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador · Kyro Timbre</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 8c-10 0-16 8-16 18v10l-6 10h44l-6-10V26c0-10-6-18-16-18z' fill='%23ffe14d' stroke='%2316130f' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='54' r='6' fill='%23d9381a' stroke='%2316130f' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="caja.css">
+</head>
+<body class="modo-celu">
+
+<header class="cab">
+  <div>
+    <h1>Simulador del timbre</h1>
+    <p>Un timbre de mentira para probar todo sin el ESP32. La página de la derecha es la real; la caja se comporta como la de verdad.</p>
+  </div>
+  <div class="modo" role="group" aria-label="Cómo ver la página">
+    <button id="m-celu" class="btn" aria-pressed="true">Celular</button>
+    <button id="m-esc" class="btn" aria-pressed="false">Escritorio</button>
+  </div>
+</header>
+
+<main class="grid">
+
+  <!-- ===== LA CAJA (tapa) ===== -->
+  <section class="panel p-caja">
+    <h2>La tapa de la caja</h2>
+    <div class="tapa-caja">
+      <div class="tapa" role="group" aria-label="Tapa de la caja, a escala 200 por 200 milímetros">
+        <i class="tornillo pos" style="--x:10;--y:10"></i><i class="tornillo pos" style="--x:190;--y:10"></i>
+        <i class="tornillo pos" style="--x:10;--y:190"></i><i class="tornillo pos" style="--x:190;--y:190"></i>
+        <p class="marca-tapa pos" style="--x:100;--y:24">Kyro Timbre</p>
+        <div class="ventana pos" style="--x:100;--y:55"><canvas id="oled-tapa" width="256" height="128" role="img" aria-label="Pantalla OLED del timbre"></canvas></div>
+        <div class="ctl pos" style="--x:40;--y:138"><button id="p-manual" class="pulsador verde" aria-label="Botón manual (suena mientras lo mantenés apretado)"></button><span>Manual</span></div>
+        <div class="ctl pos" style="--x:100;--y:138"><button id="p-fer" class="pulsador amarillo" aria-label="Botón de feriado (un toque: hoy no suena; otro toque: vuelve a sonar)"></button><span>Feriado</span></div>
+        <div class="ctl pos" style="--x:160;--y:138"><button id="p-emerg" class="pulsador rojo" aria-label="Botón de emergencia (mantener 3 segundos; para parar, un toque)"></button><span>Emergencia</span></div>
+      </div>
+      <p class="escala"><span class="regla"></span>50 mm · Tapa de 200 × 200 mm a escala: ventana 34 × 19 mm y tres botones arcade con LED (agujero de 30 mm, 60 mm entre centros). Emergencia: mantener 3 s; para parar, un toque.</p>
+    </div>
+    
+    <p id="linea" class="linea" role="status">…</p>
+    <h3 class="zoom-tit">La pantalla, ampliada</h3>
+    <div class="oled-zoom"><canvas id="oled-zoom" width="512" height="256" role="img" aria-label="Pantalla OLED de 128 por 64 puntos, ampliada"></canvas></div>
+    <p class="nota">OLED de 1,3" con 128×64 puntos blancos (chip SH1106). Acá se ve punto por punto, como la real. Cada 14 s muestra durante 5 s un QR con la dirección del timbre: se escanea con el celular para abrir la página (no hay QR impreso en la tapa).</p>
+  </section>
+
+  <!-- ===== EL INTERIOR ===== -->
+  <section class="panel p-interior">
+    <h2>Adentro de la caja</h2>
+    <h3 class="sub-tit">La tapa, vista desde adentro (a escala)</h3>
+    <svg id="tapa-int" viewBox="0 0 960 600" role="img" aria-label="Tapa de 200 por 200 milímetros vista desde adentro: placa de la pantalla OLED con sus 4 pines ampliados y tres botones arcade con cuatro cables cada uno saliendo hacia abajo">
+      <rect x="280" y="30" width="400" height="400" rx="10" class="lid-int"/>
+      <rect x="292" y="42" width="376" height="376" rx="6" class="lid-rim"/>
+      <circle cx="300" cy="50" r="10" class="boss"/><circle cx="300" cy="50" r="3.500" class="boss-hole"/>
+      <circle cx="660" cy="50" r="10" class="boss"/><circle cx="660" cy="50" r="3.500" class="boss-hole"/>
+      <circle cx="300" cy="410" r="10" class="boss"/><circle cx="300" cy="410" r="3.500" class="boss-hole"/>
+      <circle cx="660" cy="410" r="10" class="boss"/><circle cx="660" cy="410" r="3.500" class="boss-hole"/>
+      <path d="M280 17 H680 M280 12 V22 M680 12 V22" class="cota"/><text x="480" y="12" text-anchor="middle" class="t10 tinta b">200 mm</text>
+      <path d="M694 30 V430 M689 30 H699 M689 430 H699" class="cota"/><text transform="translate(710 230) rotate(90)" text-anchor="middle" class="t10 tinta b">200 mm</text>
+      <path d="M706 548 H806 M706 543 V553 M806 543 V553" class="cota"/><text x="756" y="540" text-anchor="middle" class="t10 tinta b">50 mm</text>
+      <rect x="446" y="121" width="68" height="38" rx="2" class="ventana-int"/>
+      <text x="522" y="138" class="t9 tinta b">ventana</text><text x="522" y="149" class="t9 muted">34 × 19 mm</text>
+      <rect x="444" y="106" width="72" height="68" rx="3" class="pcb-oled"/>
+      <circle cx="450" cy="112" r="2.500" class="agujero"/>
+      <circle cx="510" cy="112" r="2.500" class="agujero"/>
+      <circle cx="450" cy="168" r="2.500" class="agujero"/>
+      <circle cx="510" cy="168" r="2.500" class="agujero"/>
+      <rect x="464" y="124" width="32" height="14" rx="2" class="chip-oscuro"/><text x="480" y="134" text-anchor="middle" class="t6 crema">SH1106</text>
+      <rect x="470" y="144" width="20" height="6" class="smd"/>
+      <text x="436" y="138" text-anchor="end" class="t9 tinta b">placa OLED por atrás</text><text x="436" y="149" text-anchor="end" class="t9 muted">≈ 36 × 34 mm</text>
+      <circle cx="472.4" cy="170" r="2.200" class="pad-ds"/><rect x="471.2" y="172" width="2.400" height="8" class="pata"/>
+      <circle cx="477.5" cy="170" r="2.200" class="pad-ds"/><rect x="476.3" y="172" width="2.400" height="8" class="pata"/>
+      <circle cx="482.5" cy="170" r="2.200" class="pad-ds"/><rect x="481.3" y="172" width="2.400" height="8" class="pata"/>
+      <circle cx="487.6" cy="170" r="2.200" class="pad-ds"/><rect x="486.4" y="172" width="2.400" height="8" class="pata"/>
+      <circle cx="360" cy="306" r="30" class="tuerca"/><circle cx="360" cy="306" r="22" class="barril-verde"/>
+      <rect x="347" y="296" width="26" height="24" rx="3" class="bloque-cont"/>
+      <text x="360" y="266" text-anchor="middle" class="t10 tinta b">Manual</text>
+      <rect x="342" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M345 340 V470" class="cable lid-cable c-man"/>
+      <rect x="342" y="470" width="6" height="12" rx="1.500" class="conector c-man"/>
+      <text transform="translate(348 488) rotate(90)" class="t8 tinta b">D32 · Manual</text>
+      <rect x="352" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M355 340 V470" class="cable lid-cable c-gnd"/>
+      <rect x="352" y="470" width="6" height="12" rx="1.500" class="conector c-gnd"/>
+      <text transform="translate(358 488) rotate(90)" class="t8 tinta b">GND</text>
+      <rect x="362" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M365 340 V470" class="cable lid-cable c-5v"/>
+      <rect x="362" y="470" width="6" height="12" rx="1.500" class="conector c-5v"/>
+      <text transform="translate(368 488) rotate(90)" class="t8 tinta b">+5V del LED</text>
+      <rect x="372" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M375 340 V470" class="cable lid-cable c-led"/>
+      <rect x="372" y="470" width="6" height="12" rx="1.500" class="conector c-led"/>
+      <text transform="translate(378 488) rotate(90)" class="t8 tinta b">LED −</text>
+      <circle cx="480" cy="306" r="30" class="tuerca"/><circle cx="480" cy="306" r="22" class="barril-amarillo"/>
+      <rect x="467" y="296" width="26" height="24" rx="3" class="bloque-cont"/>
+      <text x="480" y="266" text-anchor="middle" class="t10 tinta b">Feriado</text>
+      <rect x="462" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M465 340 V470" class="cable lid-cable c-fer"/>
+      <rect x="462" y="470" width="6" height="12" rx="1.500" class="conector c-fer"/>
+      <text transform="translate(468 488) rotate(90)" class="t8 tinta b">D25 · Feriado</text>
+      <rect x="472" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M475 340 V470" class="cable lid-cable c-gnd"/>
+      <rect x="472" y="470" width="6" height="12" rx="1.500" class="conector c-gnd"/>
+      <text transform="translate(478 488) rotate(90)" class="t8 tinta b">GND</text>
+      <rect x="482" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M485 340 V470" class="cable lid-cable c-5v"/>
+      <rect x="482" y="470" width="6" height="12" rx="1.500" class="conector c-5v"/>
+      <text transform="translate(488 488) rotate(90)" class="t8 tinta b">+5V del LED</text>
+      <rect x="492" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M495 340 V470" class="cable lid-cable c-led"/>
+      <rect x="492" y="470" width="6" height="12" rx="1.500" class="conector c-led"/>
+      <text transform="translate(498 488) rotate(90)" class="t8 tinta b">LED −</text>
+      <circle cx="600" cy="306" r="30" class="tuerca"/><circle cx="600" cy="306" r="22" class="barril-rojo"/>
+      <rect x="587" y="296" width="26" height="24" rx="3" class="bloque-cont"/>
+      <text x="600" y="266" text-anchor="middle" class="t10 tinta b">Emergencia</text>
+      <rect x="582" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M585 340 V470" class="cable lid-cable c-eme"/>
+      <rect x="582" y="470" width="6" height="12" rx="1.500" class="conector c-eme"/>
+      <text transform="translate(588 488) rotate(90)" class="t8 tinta b">D33 · Emergencia</text>
+      <rect x="592" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M595 340 V470" class="cable lid-cable c-gnd"/>
+      <rect x="592" y="470" width="6" height="12" rx="1.500" class="conector c-gnd"/>
+      <text transform="translate(598 488) rotate(90)" class="t8 tinta b">GND</text>
+      <rect x="602" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M605 340 V470" class="cable lid-cable c-5v"/>
+      <rect x="602" y="470" width="6" height="12" rx="1.500" class="conector c-5v"/>
+      <text transform="translate(608 488) rotate(90)" class="t8 tinta b">+5V del LED</text>
+      <rect x="612" y="320" width="6" height="22" class="lengueta"/>
+      <path d="M615 340 V470" class="cable lid-cable c-led"/>
+      <rect x="612" y="470" width="6" height="12" rx="1.500" class="conector c-led"/>
+      <text transform="translate(618 488) rotate(90)" class="t8 tinta b">LED −</text>
+      <path d="M472.4 179 V202 H524 V470" class="cable lid-cable c-gnd"/>
+      <path d="M477.5 179 V196 H532 V470" class="cable lid-cable c-3v3"/>
+      <path d="M482.5 179 V190 H540 V470" class="cable lid-cable c-scl"/>
+      <path d="M487.6 179 V184 H548 V470" class="cable lid-cable c-sda"/>
+      <rect x="521" y="470" width="6" height="12" rx="1.500" class="conector c-gnd"/>
+      <rect x="529" y="470" width="6" height="12" rx="1.500" class="conector c-3v3"/>
+      <rect x="537" y="470" width="6" height="12" rx="1.500" class="conector c-scl"/>
+      <rect x="545" y="470" width="6" height="12" rx="1.500" class="conector c-sda"/>
+      <path d="M524 500 V506 H548 V500" class="cota"/><text x="536" y="518" text-anchor="middle" class="t8 tinta b">Pantalla OLED</text><text x="536" y="528" text-anchor="middle" class="t7 muted">GND · 3V3 · D22 · D21</text>
+      <text x="480" y="592" text-anchor="middle" class="t10 muted">Cada botón trae 4 terminales: 2 del interruptor (señal y GND) y 2 del LED (+5 V y LED −). Los 3 GND y los 3 +5 V se pueden empalmar (soldados y con termocontraíble).</text>
+      <circle cx="480" cy="174" r="16" class="lupa"/><path d="M464 174 L258 190" class="lupa"/>
+      <rect x="24" y="64" width="234" height="220" rx="10" class="mod"/>
+      <text x="38" y="86" class="t12 tinta b">Los 4 pines de la pantalla</text><text x="38" y="100" class="t9 muted">ampliados (mirando la placa por atrás)</text>
+      <rect x="40" y="116" width="202" height="68" rx="5" class="pcb-oled"/><circle cx="52" cy="126" r="3.500" class="agujero"/><circle cx="230" cy="126" r="3.500" class="agujero"/>
+      <text x="76" y="150" text-anchor="middle" class="t11 blanco b">GND</text>
+      <circle cx="76" cy="166" r="7" class="pad-ds"/><rect x="72.5" y="172" width="7" height="30" class="pata"/>
+      <path d="M76 200 V248" class="cable c-gnd"/><rect x="72" y="248" width="8" height="12" rx="2" class="conector c-gnd"/>
+      <text x="76" y="276" text-anchor="middle" class="t10 tinta b">a GND</text>
+      <text x="122" y="150" text-anchor="middle" class="t11 blanco b">VCC</text>
+      <circle cx="122" cy="166" r="7" class="pad-ds"/><rect x="118.5" y="172" width="7" height="30" class="pata"/>
+      <path d="M122 200 V248" class="cable c-3v3"/><rect x="118" y="248" width="8" height="12" rx="2" class="conector c-3v3"/>
+      <text x="122" y="276" text-anchor="middle" class="t10 tinta b">a 3V3</text>
+      <text x="168" y="150" text-anchor="middle" class="t11 blanco b">SCL</text>
+      <circle cx="168" cy="166" r="7" class="pad-ds"/><rect x="164.5" y="172" width="7" height="30" class="pata"/>
+      <path d="M168 200 V248" class="cable c-scl"/><rect x="164" y="248" width="8" height="12" rx="2" class="conector c-scl"/>
+      <text x="168" y="276" text-anchor="middle" class="t10 tinta b">a D22</text>
+      <text x="214" y="150" text-anchor="middle" class="t11 blanco b">SDA</text>
+      <circle cx="214" cy="166" r="7" class="pad-ds"/><rect x="210.5" y="172" width="7" height="30" class="pata"/>
+      <path d="M214 200 V248" class="cable c-sda"/><rect x="210" y="248" width="8" height="12" rx="2" class="conector c-sda"/>
+      <text x="214" y="276" text-anchor="middle" class="t10 tinta b">a D21</text>
+      <text x="728" y="60" class="t12 tinta b">Tapa de 200 × 200 mm</text>
+      <text x="728" y="77" class="t10 muted">vista desde adentro, a escala</text>
+      <text x="728" y="111" class="t11 tinta">Pantalla OLED de 1,3": la placa va</text>
+      <text x="728" y="128" class="t11 tinta">detrás de una ventana de 34 × 19 mm.</text>
+      <text x="728" y="145" class="t11 tinta">Va girada 180° (pines abajo) y</text>
+      <text x="728" y="162" class="t11 tinta">el firmware da vuelta la imagen.</text>
+      <text x="728" y="196" class="t11 tinta">3 botones arcade con LED, agujero de</text>
+      <text x="728" y="213" class="t11 tinta">Ø30 mm, con los terminales hacia</text>
+      <text x="728" y="230" class="t11 tinta">abajo: los cables salen por abajo.</text>
+      <text x="728" y="264" class="t12 tinta b">Caja estanca IP65 de 200 × 200</text>
+      <text x="728" y="281" class="t11 tinta">× 100 mm (ver README).</text>
+    </svg>
+    <h3 class="sub-tit">Todas las conexiones</h3>
+    <svg id="interior" viewBox="-76 0 1176 640" role="img" aria-label="ESP32 NodeMCU de 38 pines a la izquierda; tapa, reloj DS3231, relé y timbre a la derecha">
+      <defs><linearGradient id="g-plastico" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6e6e1"/></linearGradient></defs>
+      <!-- ===== cables (debajo de todo) ===== -->
+      <path id="w-man" class="cable c-man" d="M84 271.2 H76 V56 H710 V92"/>
+      <path id="w-eme" class="cable c-eme" d="M84 291.4 H64 V44 H750 V92"/>
+      <path id="w-fer" class="cable c-fer" d="M84 311.6 H52 V32 H790 V92"/>
+      <path id="w-in" class="cable c-rele" d="M84 331.8 H40 V20 H830 V262 H846"/>
+      <path id="w-vin" class="cable c-5v" d="M84 513.6 H64 V610 H666 V306 H671 a5 5 0 0 1 10 0 H846"/>
+      <path id="w-gnd2" class="cable c-gnd" d="M84 412.6 H52 V622 H676 V284 H846"/>
+      <path id="w-gnd-tapa" class="cable c-gnd" d="M710 186 V202 M750 186 V202 M790 186 V202 M790 202 H676 V284"/>
+      <circle cx="676" cy="284" r="3.500" class="junta"/>
+      <path id="w-scl" class="cable c-scl" d="M346 190.4 H396 V176 H438"/>
+      <path id="w-sda" class="cable c-sda" d="M346 251 H404 V192 H438"/>
+      <path id="w-gnd1" class="cable c-gnd" d="M346 271.2 H414 V224 H438"/>
+      <path id="w-3v3" class="cable c-3v3" d="M84 150 H81 a5 5 0 0 0 -10 0 H69 a5 5 0 0 0 -10 0 H57 a5 5 0 0 0 -10 0 H45 a5 5 0 0 0 -10 0 H28 V8 H430 V15 a5 5 0 0 1 0 10 V27 a5 5 0 0 1 0 10 V39 a5 5 0 0 1 0 10 V51 a5 5 0 0 1 0 10 V171 a5 5 0 0 1 0 10 V187 a5 5 0 0 1 0 10 V208 H438"/>
+      <path id="w-com" class="cable c-pul" d="M1066 296 H1090 V428 H1040 V436"/>
+      <path id="w-na" class="cable c-pul" d="M1066 326 H1080 V414 H1000 V436"/>
+
+      <!-- ===== buzzer interno (activo, 5 V): suena en paralelo al timbre; señal en D27 ===== -->
+      <path id="w-buz" class="cable c-buz" d="M-20 384 H12 V352 H84"/>
+      <path class="cable c-5v" d="M-20 416 H-10 V540 H46 a6 6 0 0 1 12 0 H64"/><circle cx="64" cy="540" r="3.200" class="junta"/>
+      <g transform="translate(-72 0)"><g id="ondas-int" class="ondas"><path d="M14 366 q10 -8 20 0"/><path d="M8 361 q16 -13 32 0"/></g>
+      <rect x="4" y="372" width="48" height="62" rx="3" class="pcb-oled"/>
+      <circle cx="24" cy="398" r="16" class="buz-cuerpo"/><circle cx="24" cy="398" r="3" class="buz-agujero"/><text x="14" y="388" class="t7 blanco b">+</text>
+      <text x="48" y="387" text-anchor="end" class="t7 blanco b">−</text><text x="48" y="419" text-anchor="end" class="t7 blanco b">+</text>
+      <circle cx="52" cy="384" r="2.300" class="borne"/><circle cx="52" cy="416" r="2.300" class="borne"/>
+      <rect x="58" y="377" width="20" height="14" rx="2" class="resistor"/><text x="68" y="387.500" text-anchor="middle" class="t7 tinta b">Q</text>
+      <text x="28" y="448" text-anchor="middle" class="t8 tinta b">Buzzer interno</text><text x="28" y="458" text-anchor="middle" class="t7 muted">2 patas, activo</text></g>
+
+      <!-- ===== ESP32 NodeMCU-32S (38 pines), USB abajo ===== -->
+      <rect x="90" y="80" width="250" height="510" rx="10" class="placa"/>
+      <circle cx="110" cy="100" r="7" class="agujero"/><circle cx="320" cy="100" r="7" class="agujero"/>
+      <circle cx="110" cy="570" r="7" class="agujero"/><circle cx="322" cy="572" r="4" class="agujero"/>
+      <!-- antena impresa + módulo cuadrado en el medio -->
+      <rect x="145" y="92" width="142" height="34" rx="2" class="ant-pcb"/>
+      <path d="M152 116 h12 v-16 h12 v16 h12 v-16 h12 v16 h12 v-16 h12 v16 h12 v-16 h12 v16 h12" class="zigzag"/>
+      <rect x="145" y="126" width="142" height="142" rx="3" class="modulo"/>
+      <rect x="153" y="138" width="42" height="22" rx="11" class="logo-wifi"/>
+      <text x="174" y="153" text-anchor="middle" class="t10 negro b">Wi-Fi</text>
+      <text x="241" y="156" text-anchor="middle" class="t16 negro b">ESP-32</text>
+      <text x="216" y="182" text-anchor="middle" class="t10 negro">WiFi+BT N4XX</text>
+      <circle cx="170" cy="226" r="13" class="logo-wifi"/><path d="M165 220 l10 12 l-5 5 v-22 l5 5 l-10 12" class="bt"/>
+      <text x="236" y="238" text-anchor="middle" class="t20 negro b">FC CE</text>
+      <circle cx="154" cy="260" r="2.200" class="negro-f"/>
+      <!-- LEDs: rojo = alimentación, azul = D2 (no se usa) -->
+      <circle cx="196" cy="300" r="9" class="brillo-rojo"/><circle id="led-pwr" cx="196" cy="300" r="5" class="led-rojo"/>
+      <circle cx="240" cy="300" r="9" class="brillo-azul"/><circle cx="240" cy="300" r="5" class="led-azul"/>
+      <rect x="152" y="294" width="26" height="8" class="smd"/><rect x="152" y="306" width="26" height="8" class="smd"/>
+      <rect x="206" y="296" width="24" height="8" class="smd"/><rect x="252" y="296" width="24" height="8" class="smd"/>
+      <rect x="206" y="308" width="70" height="8" class="smd"/>
+      <!-- regulador y chip USB -->
+      <rect x="148" y="350" width="40" height="38" rx="2" class="chip-oscuro"/><rect x="188" y="356" width="10" height="26" class="chip-oscuro"/>
+      <text x="168" y="373" text-anchor="middle" class="t8 crema">1117</text>
+      <rect x="238" y="352" width="38" height="38" rx="2" class="chip-oscuro"/>
+      <text x="257" y="374" text-anchor="middle" class="t8 crema">CP2102</text>
+      <!-- botones EN / BOOT y micro-USB -->
+      <rect x="120" y="545" width="24" height="24" rx="3" class="boton-pcb"/><text x="150" y="562" class="t10 crema b">EN</text>
+      <rect x="286" y="545" width="24" height="24" rx="3" class="boton-pcb"/><text x="280" y="562" text-anchor="end" class="t10 crema b">BOOT</text>
+      <rect x="190" y="548" width="50" height="46" rx="3" class="usb"/><rect x="198" y="556" width="34" height="14" rx="2" class="negro-f"/>
+      <text x="215" y="584" text-anchor="middle" class="t8 negro b">micro-USB</text>
+      <g id="pines" class="pines"></g>
+      <!-- ===== fuente HLK-5M05: su salida de 5 V se une al cable de 5 V, que entra al ESP32 por el pin 5V ===== -->
+      <path class="cable c-5v" d="M20 578 H46 a6 6 0 0 1 12 0 H64"/><circle cx="64" cy="578" r="3.200" class="junta"/>
+      <path class="cable c-gnd" d="M20 598 H52"/><circle cx="52" cy="598" r="3.200" class="junta"/>
+      <rect x="-70" y="556" width="90" height="58" rx="6" class="mod"/>
+      <text x="-66" y="571" class="t9 tinta b">Fuente HLK-5M05</text>
+      <text x="-66" y="584" class="t8 muted">220 V → 5 V</text>
+      <text x="14" y="581" text-anchor="end" class="t8 tinta b">+5 V</text><text x="14" y="601" text-anchor="end" class="t8 tinta b">GND</text>
+      <circle cx="20" cy="578" r="2.300" class="borne"/><circle cx="20" cy="598" r="2.300" class="borne"/>
+      <text x="-66" y="607" class="t7 muted">220 V: tecla y fusible</text>
+      <circle cx="90" cy="513.600" r="11" fill="none" stroke="#ffe14d" stroke-width="3.500"/>
+      <text x="126" y="517" class="t10 b" style="fill:#ffe14d">◄ aquí entran los 5 V de la fuente</text>
+      <!-- ===== LED de los botones: señal de cada pin hacia su transistor ===== -->
+      <path id="w-lfer" class="cable c-pin" d="M346 170.2 H358"/><text x="362" y="167" class="t8 tinta b">LED Feriado</text>
+      <path id="w-lman" class="cable c-pin" d="M346 291.4 H358"/><text x="362" y="294.4" class="t8 tinta b">LED Manual</text>
+      <path id="w-lem" class="cable c-pin" d="M346 311.6 H358"/><text x="362" y="314.6" class="t8 tinta b">LED Emerg.</text>
+      
+
+      <!-- ===== tapa de la caja ===== -->
+      <rect x="690" y="90" width="140" height="96" rx="8" class="mod"/>
+      <circle cx="710" cy="90" r="4" class="borne"/><circle cx="750" cy="90" r="4" class="borne"/><circle cx="790" cy="90" r="4" class="borne"/>
+      <circle cx="710" cy="186" r="4" class="borne"/><circle cx="750" cy="186" r="4" class="borne"/><circle cx="790" cy="186" r="4" class="borne"/>
+      <text x="710" y="108" text-anchor="middle" class="t9 tinta">Manual</text>
+      <text x="750" y="108" text-anchor="middle" class="t9 tinta">Emerg.</text>
+      <text x="790" y="108" text-anchor="middle" class="t9 tinta">Feriado</text>
+      <text x="710" y="176" text-anchor="middle" class="t8 muted">GND</text>
+      <text x="750" y="176" text-anchor="middle" class="t8 muted">GND</text>
+      <text x="790" y="176" text-anchor="middle" class="t8 muted">GND</text>
+      <text x="702" y="138" class="t12 tinta b">Tapa (por dentro)</text>
+      <text x="702" y="154" class="t9 muted">botón: señal, GND, LED</text>
+
+      <!-- ===== reloj DS3231 (módulo ZS-042 / HW-84, con memoria AT24C32) ===== -->
+      <g id="g-rtc">
+        <rect x="450" y="126" width="194" height="116" rx="6" class="pcb-ds"/>
+        <circle cx="462" cy="134" r="3" class="agujero"/><circle cx="632" cy="134" r="3" class="agujero"/>
+        <rect x="438" y="142.5" width="22" height="3" class="pata-ds"/><rect x="438" y="158.5" width="22" height="3" class="pata-ds"/><rect x="438" y="174.5" width="22" height="3" class="pata-ds"/><rect x="438" y="190.5" width="22" height="3" class="pata-ds"/><rect x="438" y="206.5" width="22" height="3" class="pata-ds"/><rect x="438" y="222.5" width="22" height="3" class="pata-ds"/>
+        <text x="464" y="147" class="t8 blanco b">32K</text><text x="464" y="163" class="t8 blanco b">SQW</text><text x="464" y="179" class="t8 blanco b">SCL</text><text x="464" y="195" class="t8 blanco b">SDA</text><text x="464" y="211" class="t8 blanco b">VCC</text><text x="464" y="227" class="t8 blanco b">GND</text>
+        <!-- chip DS3231, LED POWER, diodo y resistencias -->
+        <rect x="520" y="138" width="56" height="40" rx="2" class="chip-oscuro"/><rect x="524.0" y="134" width="2" height="4" class="pata"/><rect x="524.0" y="178" width="2" height="4" class="pata"/><rect x="530.5" y="134" width="2" height="4" class="pata"/><rect x="530.5" y="178" width="2" height="4" class="pata"/><rect x="537.0" y="134" width="2" height="4" class="pata"/><rect x="537.0" y="178" width="2" height="4" class="pata"/><rect x="543.5" y="134" width="2" height="4" class="pata"/><rect x="543.5" y="178" width="2" height="4" class="pata"/><rect x="550.0" y="134" width="2" height="4" class="pata"/><rect x="550.0" y="178" width="2" height="4" class="pata"/><rect x="556.5" y="134" width="2" height="4" class="pata"/><rect x="556.5" y="178" width="2" height="4" class="pata"/><rect x="563.0" y="134" width="2" height="4" class="pata"/><rect x="563.0" y="178" width="2" height="4" class="pata"/><rect x="569.5" y="134" width="2" height="4" class="pata"/><rect x="569.5" y="178" width="2" height="4" class="pata"/>
+        <text x="548" y="161" text-anchor="middle" class="t7 crema">DS3231N</text>
+        <circle cx="506" cy="145" r="3" class="led-rojo"/><text x="500" y="136" class="t6 blanco">POWER</text>
+        <rect x="592" y="144" width="14" height="6" rx="1" class="diodo"/>
+        <rect x="496" y="156" width="14" height="5" class="smd"/><rect x="496" y="166" width="14" height="5" class="smd"/><rect x="496" y="176" width="14" height="5" class="smd"/>
+        <!-- memoria AT24C32 y pads de dirección -->
+        <rect x="520" y="196" width="34" height="22" rx="2" class="chip-oscuro"/><text x="537" y="210" text-anchor="middle" class="t6 crema">AT24C32</text>
+        <text x="566" y="212" class="t8 blanco b">ZS-042</text>
+        <rect x="604" y="214" width="6" height="6" class="smd"/><rect x="614" y="214" width="6" height="6" class="smd"/><rect x="624" y="214" width="6" height="6" class="smd"/>
+        <text x="607" y="232" class="t6 blanco">A0</text><text x="617" y="232" class="t6 blanco">A1</text><text x="627" y="232" class="t6 blanco">A2</text>
+        <text x="464" y="236" class="t7 blanco b">HW-84</text>
+        <circle cx="636" cy="150" r="3.500" class="pad-ds"/><text x="628" y="153" text-anchor="end" class="t8 blanco b">SCL</text><circle cx="636" cy="166" r="3.500" class="pad-ds"/><text x="628" y="169" text-anchor="end" class="t8 blanco b">SDA</text><circle cx="636" cy="182" r="3.500" class="pad-ds"/><text x="628" y="185" text-anchor="end" class="t8 blanco b">VCC</text><circle cx="636" cy="198" r="3.500" class="pad-ds"/><text x="628" y="201" text-anchor="end" class="t8 blanco b">GND</text>
+        <!-- lo que lee el programa (el módulo real no tiene pantalla) -->
+        <rect x="450" y="252" width="200" height="34" rx="6" class="pantalla"/>
+        <text id="ds-hora" x="550" y="276" text-anchor="middle" class="t20 crema b">--:--:--</text>
+        <text x="450" y="302" class="t9 muted">hora que lleva el reloj · pila CR2032 por detrás, sin carga</text>
+      </g>
+
+      <!-- ===== pantalla OLED 1,3" (SH1106, I2C): va en la tapa y comparte el bus I2C con el reloj ===== -->
+      <path class="cable c-sda" d="M636 166 H652 V118"/>
+      <path class="cable c-scl" d="M636 150 H649 a3 3 0 0 1 6 0 H658 V118"/>
+      <path class="cable c-3v3" d="M636 182 H664 V118"/>
+      <path class="cable c-gnd" d="M636 198 H670 V118"/>
+      <rect x="635" y="62" width="52" height="56" rx="3" class="pcb-oled"/>
+      <circle cx="641" cy="68" r="2.500" class="agujero"/><circle cx="681" cy="68" r="2.500" class="agujero"/>
+      <circle cx="641" cy="112" r="2.500" class="agujero"/><circle cx="681" cy="112" r="2.500" class="agujero"/>
+      <rect x="640" y="68" width="42" height="24" rx="1.500" class="pantalla"/>
+      <text x="661" y="83" text-anchor="middle" class="t7 crema b">OLED</text>
+      <text x="652" y="108" text-anchor="middle" class="t5 blanco">SDA</text><text x="658" y="101" text-anchor="middle" class="t5 blanco">SCL</text>
+      <text x="664" y="108" text-anchor="middle" class="t5 blanco">VCC</text><text x="670" y="101" text-anchor="middle" class="t5 blanco">GND</text>
+      <circle cx="652" cy="118" r="2.300" class="borne"/><circle cx="658" cy="118" r="2.300" class="borne"/><circle cx="664" cy="118" r="2.300" class="borne"/><circle cx="670" cy="118" r="2.300" class="borne"/>
+      <text x="630" y="84" text-anchor="end" class="t9 tinta b">Pantalla OLED</text>
+      <text x="630" y="95" text-anchor="end" class="t8 muted">1,3" · SH1106 · 128×64</text>
+      <text x="630" y="106" text-anchor="end" class="t8 muted">va en la tapa</text>
+
+      <!-- ===== módulo relé de 1 canal (como el de la foto: placa azul, relé SRD, optoacoplador) ===== -->
+      <rect x="850" y="240" width="220" height="112" rx="5" class="pcb-rele"/>
+      <circle cx="860" cy="248" r="3.500" class="agujero"/><circle cx="860" cy="344" r="3.500" class="agujero"/>
+      <circle cx="1058" cy="247" r="3.500" class="agujero"/><circle cx="1058" cy="346" r="3.500" class="agujero"/>
+      <!-- entrada: 3 patitas IN, GND, VCC -->
+      <circle cx="850" cy="262" r="4.500" class="borne"/><circle cx="850" cy="284" r="4.500" class="borne"/><circle cx="850" cy="306" r="4.500" class="borne"/>
+      <text x="860" y="265" class="t9 blanco b">IN</text><text x="860" y="287" class="t9 blanco b">GND</text><text x="860" y="309" class="t9 blanco b">VCC</text>
+      <!-- LEDs, resistencias, optoacoplador y diodo -->
+      <circle cx="884" cy="250" r="3.500" class="led-rojo"/><circle id="rele-led" cx="898" cy="250" r="3.500" class="ledsvg"/>
+      <rect x="888" y="262" width="12" height="5" class="smd"/><rect x="888" y="272" width="12" height="5" class="smd"/><rect x="888" y="282" width="12" height="5" class="smd"/>
+      <rect x="906" y="266" width="26" height="22" rx="2" class="chip-oscuro"/><text x="919" y="280" text-anchor="middle" class="t6 crema">PC817</text>
+      <rect x="906" y="298" width="18" height="6" rx="1" class="diodo"/>
+      <rect x="888" y="320" width="12" height="5" class="smd"/><rect x="906" y="316" width="12" height="5" class="smd"/>
+      <text id="rele-txt-vis" x="874" y="347" class="t8 blanco b">abierto</text>
+      <!-- relé SRD-05VDC-SL-C con su vista interna -->
+      <rect x="936" y="246" width="96" height="100" rx="4" class="cubo"/>
+      <text x="984" y="257" text-anchor="middle" class="t7 blanco b">SRD-05VDC-SL-C</text>
+      <text x="984" y="265" text-anchor="middle" class="t5 blanco">10A 250VAC · 10A 30VDC</text>
+      <text x="984" y="272" text-anchor="middle" class="t5 blanco">10A 125VAC · 10A 28VDC</text>
+      <rect x="942" y="278" width="84" height="62" rx="3" class="ventana"/>
+      <path d="M946 318 h4 l3 -7 l5 14 l5 -14 l5 14 l3 -7 h4" class="bobina-svg"/>
+      <text x="960" y="293" text-anchor="middle" class="t7 azul-osc">bobina</text>
+      <circle cx="986" cy="318" r="3.500" class="borne"/><circle cx="1007" cy="297" r="3" class="borne"/><circle cx="1016" cy="318" r="3" class="borne"/>
+      <line id="palanca-rele" x1="986" y1="318" x2="1016" y2="318" class="palanca-svg"/>
+      <text x="1011" y="293" class="t7 azul-osc b">NC</text><text x="1018" y="333" class="t7 azul-osc b">NO</text>
+      <!-- bornera de tornillos -->
+      <rect x="1036" y="252" width="34" height="88" rx="3" class="bloque-bornes"/>
+      <text x="1039" y="269" class="t6 blanco b">NC</text><text x="1039" y="299" class="t6 blanco b">COM</text><text x="1039" y="329" class="t6 blanco b">NO</text>
+      <circle cx="1060" cy="266" r="6" class="tornillo-b"/><circle cx="1060" cy="296" r="6" class="tornillo-b"/><circle cx="1060" cy="326" r="6" class="tornillo-b"/>
+
+      <!-- ===== timbre zumbador A.S.C (vista de frente) ===== -->
+      <text x="934" y="430" text-anchor="end" class="t9 muted">al pulsador (12 V) →</text>
+      <g id="g-timbre">
+        <rect x="940" y="436" width="140" height="140" rx="12" class="plastico"/>
+        <rect x="948" y="444" width="124" height="42" rx="8" class="plastico-brillo"/>
+        <path d="M942 492 H1078" class="plastico-linea"/>
+        <g class="rejillas"><rect x="968" y="526.0" width="36.0" height="1.8" rx=".9"/><rect x="968" y="529.4" width="33.4" height="1.8" rx=".9"/><rect x="968" y="532.8" width="30.9" height="1.8" rx=".9"/><rect x="968" y="536.2" width="28.3" height="1.8" rx=".9"/><rect x="968" y="539.6" width="28.3" height="1.8" rx=".9"/><rect x="968" y="543.0" width="30.9" height="1.8" rx=".9"/><rect x="968" y="546.4" width="33.4" height="1.8" rx=".9"/><rect x="968" y="549.8" width="36.0" height="1.8" rx=".9"/><rect x="1032.0" y="526.0" width="41.0" height="1.8" rx=".9"/><rect x="1034.6" y="529.4" width="38.4" height="1.8" rx=".9"/><rect x="1037.1" y="532.8" width="35.9" height="1.8" rx=".9"/><rect x="1039.7" y="536.2" width="33.3" height="1.8" rx=".9"/><rect x="1039.7" y="539.6" width="33.3" height="1.8" rx=".9"/><rect x="1037.1" y="543.0" width="35.9" height="1.8" rx=".9"/><rect x="1034.6" y="546.4" width="38.4" height="1.8" rx=".9"/><rect x="1032.0" y="549.8" width="41.0" height="1.8" rx=".9"/></g>
+        <text x="1019" y="549" text-anchor="middle" class="t8 gris b">A.S.C.</text>
+        <circle cx="1000" cy="436" r="4" class="borne"/><circle cx="1040" cy="436" r="4" class="borne"/>
+        <g id="ondas" class="ondas"><path d="M934 506 q-9 10 0 20"/><path d="M924 500 q-13 16 0 32"/><path d="M914 494 q-17 22 0 44"/></g>
+      </g>
+      <text x="1010" y="596" text-anchor="middle" class="t12 tinta b">Timbre zumbador</text>
+      <text x="1010" y="612" text-anchor="middle" class="t10 muted">A.S.C · 10×10 cm · 220 V</text>
+
+      <!-- ===== leyenda ===== -->
+      <rect x="440" y="350" width="210" height="250" rx="8" class="mod"/>
+      <text x="452" y="370" class="t11 tinta b">Colores de los cables</text>
+      <path d="M452 558 H478" class="cable c-buz"/><text x="486" y="561.500" class="t10 tinta">Buzzer interno (D27)</text>
+      <path d="M452 575 H478" class="cable c-pin"/><text x="486" y="578.500" class="t10 tinta">LED de botones (D19, D18, D23)</text>
+      <path d="M452 388 H478" class="cable c-5v"/><text x="486" y="391.5" class="t10 tinta">5 V (pin 5V al relé)</text>
+      <path d="M452 405 H478" class="cable c-3v3"/><text x="486" y="408.5" class="t10 tinta">3,3 V (3V3 al reloj)</text>
+      <path d="M452 422 H478" class="cable c-gnd"/><text x="486" y="425.5" class="t10 tinta">GND (todos los negros)</text>
+      <path d="M452 439 H478" class="cable c-sda"/><text x="486" y="442.5" class="t10 tinta">SDA (D21)</text>
+      <path d="M452 456 H478" class="cable c-scl"/><text x="486" y="459.5" class="t10 tinta">SCL (D22)</text>
+      <path d="M452 473 H478" class="cable c-rele"/><text x="486" y="476.5" class="t10 tinta">Relé IN (D26)</text>
+      <path d="M452 490 H478" class="cable c-man"/><text x="486" y="493.5" class="t10 tinta">Manual (D32)</text>
+      <path d="M452 507 H478" class="cable c-eme"/><text x="486" y="510.5" class="t10 tinta">Emergencia (D33)</text>
+      <path d="M452 524 H478" class="cable c-fer"/><text x="486" y="527.5" class="t10 tinta">Feriado (D25)</text>
+      <path d="M452 541 H478" class="cable c-pul"/><text x="486" y="544.5" class="t10 tinta">Contactos al pulsador</text>
+    </svg>
+    <h3 class="sub-tit">Los LED de los botones y el buzzer</h3>
+    <svg id="leds" viewBox="0 0 960 430" role="img" aria-label="Circuito de cada LED y del buzzer: un pin del ESP32, una resistencia de 1 kiloohm, un transistor NPN, y la carga entre 5 voltios y el transistor">
+      <path d="M40 60 H920" class="cable c-5v"/><text x="40" y="48" class="t11 tinta b">+5 V</text>
+      <path d="M40 300 H920" class="cable c-gnd"/><text x="40" y="320" class="t11 tinta b">GND</text>
+      <path d="M190 60 V84" class="cable c-5v"/><circle cx="190" cy="60" r="3" class="junta"/>
+      <rect x="120" y="84" width="140" height="44" rx="8" class="mod"/>
+      <text x="190" y="103" text-anchor="middle" class="t10 tinta b">LED verde del botón</text><text x="190" y="118" text-anchor="middle" class="t9 muted">+ 220 Ω en serie</text>
+      <path d="M198 128 V198" class="cable c-led"/>
+      <circle cx="190" cy="215" r="18" class="trans"/><path d="M184 205 V225" class="barra"/>
+      <path d="M184 210 L198 198 M184 220 L198 232 V300" class="patas-t"/>
+      <text x="204" y="196" class="t7 muted">C</text><text x="174" y="233" class="t7 muted">B</text><text x="204" y="250" class="t7 muted">E</text>
+      <circle cx="198" cy="300" r="3" class="junta"/>
+      <path d="M184 215 H130 M90 215 H50" class="cable c-pin"/>
+      <rect x="90" y="207" width="40" height="16" rx="3" class="resistor"/><text x="110" y="219" text-anchor="middle" class="t8 tinta b">1 kΩ</text>
+      <circle cx="50" cy="215" r="4" class="borne"/><text x="50" y="204" text-anchor="middle" class="t11 tinta b">D19</text>
+      <text x="190" y="352" text-anchor="middle" class="t10 tinta b">Botón Manual</text><text x="190" y="366" text-anchor="middle" class="t9 muted">LED verde</text>
+      <path d="M400 60 V84" class="cable c-5v"/><circle cx="400" cy="60" r="3" class="junta"/>
+      <rect x="330" y="84" width="140" height="44" rx="8" class="mod"/>
+      <text x="400" y="103" text-anchor="middle" class="t10 tinta b">LED rojo del botón</text><text x="400" y="118" text-anchor="middle" class="t9 muted">+ 220 Ω en serie</text>
+      <path d="M408 128 V198" class="cable c-led"/>
+      <circle cx="400" cy="215" r="18" class="trans"/><path d="M394 205 V225" class="barra"/>
+      <path d="M394 210 L408 198 M394 220 L408 232 V300" class="patas-t"/>
+      <text x="414" y="196" class="t7 muted">C</text><text x="384" y="233" class="t7 muted">B</text><text x="414" y="250" class="t7 muted">E</text>
+      <circle cx="408" cy="300" r="3" class="junta"/>
+      <path d="M394 215 H340 M300 215 H260" class="cable c-pin"/>
+      <rect x="300" y="207" width="40" height="16" rx="3" class="resistor"/><text x="320" y="219" text-anchor="middle" class="t8 tinta b">1 kΩ</text>
+      <circle cx="260" cy="215" r="4" class="borne"/><text x="260" y="204" text-anchor="middle" class="t11 tinta b">D18</text>
+      <text x="400" y="352" text-anchor="middle" class="t10 tinta b">Botón Emergencia</text><text x="400" y="366" text-anchor="middle" class="t9 muted">LED rojo</text>
+      <path d="M610 60 V84" class="cable c-5v"/><circle cx="610" cy="60" r="3" class="junta"/>
+      <rect x="540" y="84" width="140" height="44" rx="8" class="mod"/>
+      <text x="610" y="103" text-anchor="middle" class="t10 tinta b">LED amarillo del botón</text><text x="610" y="118" text-anchor="middle" class="t9 muted">+ 220 Ω en serie</text>
+      <path d="M618 128 V198" class="cable c-led"/>
+      <circle cx="610" cy="215" r="18" class="trans"/><path d="M604 205 V225" class="barra"/>
+      <path d="M604 210 L618 198 M604 220 L618 232 V300" class="patas-t"/>
+      <text x="624" y="196" class="t7 muted">C</text><text x="594" y="233" class="t7 muted">B</text><text x="624" y="250" class="t7 muted">E</text>
+      <circle cx="618" cy="300" r="3" class="junta"/>
+      <path d="M604 215 H550 M510 215 H470" class="cable c-pin"/>
+      <rect x="510" y="207" width="40" height="16" rx="3" class="resistor"/><text x="530" y="219" text-anchor="middle" class="t8 tinta b">1 kΩ</text>
+      <circle cx="470" cy="215" r="4" class="borne"/><text x="470" y="204" text-anchor="middle" class="t11 tinta b">D23</text>
+      <text x="610" y="352" text-anchor="middle" class="t10 tinta b">Botón Feriado</text><text x="610" y="366" text-anchor="middle" class="t9 muted">LED amarillo</text>
+      <path d="M820 60 V84" class="cable c-5v"/><circle cx="820" cy="60" r="3" class="junta"/>
+      <rect x="750" y="84" width="140" height="44" rx="8" class="mod"/>
+      <text x="820" y="103" text-anchor="middle" class="t10 tinta b">Buzzer activo 5 V</text><text x="820" y="118" text-anchor="middle" class="t9 muted">pata larga = +</text>
+      <path d="M828 128 V198" class="cable c-led"/>
+      <circle cx="820" cy="215" r="18" class="trans"/><path d="M814 205 V225" class="barra"/>
+      <path d="M814 210 L828 198 M814 220 L828 232 V300" class="patas-t"/>
+      <text x="834" y="196" class="t7 muted">C</text><text x="804" y="233" class="t7 muted">B</text><text x="834" y="250" class="t7 muted">E</text>
+      <circle cx="828" cy="300" r="3" class="junta"/>
+      <path d="M814 215 H760 M720 215 H680" class="cable c-pin"/>
+      <rect x="720" y="207" width="40" height="16" rx="3" class="resistor"/><text x="740" y="219" text-anchor="middle" class="t8 tinta b">1 kΩ</text>
+      <circle cx="680" cy="215" r="4" class="borne"/><text x="680" y="204" text-anchor="middle" class="t11 tinta b">D27</text>
+      <text x="820" y="352" text-anchor="middle" class="t10 tinta b">Buzzer interno</text><text x="820" y="366" text-anchor="middle" class="t9 muted">activo, 5 V</text>
+      <text x="40" y="402" class="t10 tinta">Transistor NPN (BC337) y resistencia de base de 1 kΩ por canal. Un pin en alto lo hace conducir: el LED prende (o el buzzer suena). Cada LED lleva además 220 Ω en serie (el botón no la trae).</text>
+      <text x="40" y="418" class="t9 muted">Opcional: una resistencia de 10 kΩ entre la base y GND evita que el LED parpadee al encender. Los 4 transistores van en una plaqueta perforada junto al ESP32.</text>
+    </svg>
+    <h3 class="sub-tit">La alimentación: fuente de 5 V y tecla de encendido</h3>
+    <svg id="alim" viewBox="0 0 960 510" role="img" aria-label="Cable de 220 voltios, prensacables, fusible, tecla de dos polos, fuente de 5 voltios de 1 amper y su salida hacia el ESP32; y el costado de abajo de la caja con los prensacables y la tecla">
+      <rect x="14" y="44" width="566" height="262" rx="12" class="zona-220"/>
+      <text x="30" y="66" class="t12 rojo b">ZONA DE 220 V</text><text x="30" y="80" class="t9 rojo">tapada y aislada, con la caja cerrada</text>
+      <path d="M14 140 H110" class="cable-220 fase"/><path d="M14 230 H400" class="cable-220 neutro"/>
+      <rect x="46" y="116" width="26" height="136" rx="6" class="gland"/>
+      <text x="59" y="272" text-anchor="middle" class="t9 tinta b">prensacables</text><text x="59" y="283" text-anchor="middle" class="t9 muted">PG9</text>
+      <text x="22" y="132" class="t9 tinta b">F</text><text x="22" y="222" class="t9 tinta b">N</text>
+      <text x="86" y="104" class="t10 tinta b">Cable de 220 V</text>
+      <path d="M110 140 H250" class="cable-220 fase"/>
+      <rect x="130" y="126" width="80" height="28" rx="14" class="fusible"/><path d="M142 140 h56" class="hilo-fus"/>
+      <text x="170" y="118" text-anchor="middle" class="t10 tinta b">Fusible</text><text x="170" y="170" text-anchor="middle" class="t9 muted">0,5 A lento</text>
+      <rect x="250" y="112" width="100" height="140" rx="10" class="mod"/>
+      <text x="300" y="130" text-anchor="middle" class="t11 tinta b">Tecla ON / OFF</text>
+      <circle cx="266" cy="140" r="4" class="borne"/><circle cx="334" cy="140" r="4" class="borne"/><path d="M266 140 L330 137" class="palanca-ac"/>
+      <circle cx="266" cy="230" r="4" class="borne"/><circle cx="334" cy="230" r="4" class="borne"/><path d="M266 230 L330 227" class="palanca-ac"/>
+      <path d="M300 138 V228" class="union-polos"/>
+      <text x="300" y="270" text-anchor="middle" class="t9 muted">2 polos · 250 V · 6 A o más</text><text x="300" y="282" text-anchor="middle" class="t9 muted">estanca (IP65)</text>
+      <path d="M334 140 H400" class="cable-220 fase"/>
+      <rect x="400" y="100" width="160" height="170" rx="8" class="fuente"/>
+      <circle cx="400" cy="140" r="5" class="borne"/><text x="412" y="144" class="t10 crema b">L</text>
+      <circle cx="400" cy="230" r="5" class="borne"/><text x="412" y="234" class="t10 crema b">N</text>
+      <circle cx="560" cy="140" r="5" class="borne"/><text x="548" y="144" text-anchor="end" class="t10 crema b">+5V</text>
+      <circle cx="560" cy="230" r="5" class="borne"/><text x="548" y="234" text-anchor="end" class="t10 crema b">0V</text>
+      <text x="480" y="176" text-anchor="middle" class="t12 crema b">Fuente HLK-5M05</text><text x="480" y="192" text-anchor="middle" class="t10 crema">220 V → 5 V · 1 A</text><text x="480" y="206" text-anchor="middle" class="t9 crema">38 × 23 × 18 mm</text>
+      <path d="M560 140 H760" class="cable c-5v"/><path d="M560 230 H760" class="cable c-gnd"/>
+      <rect x="632" y="168" width="16" height="34" rx="3" class="capacitor"/><path d="M640 140 V168 M640 202 V230" class="cable fino-c"/>
+      <text x="658" y="190" class="t9 tinta b">capacitor</text><text x="658" y="201" class="t9 muted">220 a 470 µF</text>
+      <circle cx="640" cy="140" r="2.600" class="junta"/><circle cx="640" cy="230" r="2.600" class="junta"/>
+      <text x="770" y="144" class="t11 tinta b">5 V → pin 5V del ESP32</text><text x="770" y="158" class="t9 muted">(y de ahí al relé)</text>
+      <text x="770" y="234" class="t11 tinta b">GND → GND del ESP32</text>
+      <text x="14" y="334" class="t11 tinta b">El costado de abajo de la caja, a escala (200 × 100 mm)</text>
+      <rect x="14" y="344" width="300" height="150" rx="6" class="lid-int"/>
+      <circle cx="81.500" cy="419" r="11.400" class="agujero-caja"/><circle cx="149" cy="419" r="11.400" class="agujero-caja"/>
+      <rect x="223" y="407.500" width="31.500" height="22.500" rx="3" class="agujero-caja"/><rect x="225" y="409.500" width="15" height="18.500" rx="2" class="tecla-i"/><text x="232.500" y="422" text-anchor="middle" class="t7 crema b">I</text>
+      <text x="81.500" y="450" text-anchor="middle" class="t8 tinta b">Entrada</text><text x="81.500" y="460" text-anchor="middle" class="t8 tinta b">220 V</text><text x="81.500" y="470" text-anchor="middle" class="t7 muted">PG9 Ø15 mm</text>
+      <text x="149" y="450" text-anchor="middle" class="t8 tinta b">Al pulsador</text><text x="149" y="460" text-anchor="middle" class="t8 tinta b">del timbre</text><text x="149" y="470" text-anchor="middle" class="t7 muted">PG9 Ø15 mm</text>
+      <text x="239" y="450" text-anchor="middle" class="t8 tinta b">Tecla</text><text x="239" y="460" text-anchor="middle" class="t8 tinta b">ON / OFF</text><text x="239" y="470" text-anchor="middle" class="t7 muted">21 × 15 mm</text>
+      <text x="350" y="360" class="t12 tinta b">Cuánto consume (aproximado)</text>
+      <text x="350" y="376" class="t11 tinta">ESP32 con Wi-Fi: picos de 0,3 a 0,5 A (hasta ≈ 0,7 A al arrancar)</text>
+      <text x="350" y="392" class="t11 tinta">Relé ≈ 0,09 A · buzzer ≈ 0,03 A · pantalla y reloj ≈ 0,05 A</text>
+      <text x="350" y="408" class="t12 tinta b">Hace falta una fuente de 1 A o más.</text>
+      <text x="350" y="424" class="t11 tinta">La HLK-PM01 (0,6 A) queda justa: usar la HLK-5M05 (1 A).</text>
+      <text x="350" y="456" class="t12 tinta b">Seguridad</text>
+      <text x="350" y="472" class="t11 tinta">Los 220 V los conecta una persona idónea: fusible, tecla de</text>
+      <text x="350" y="488" class="t11 tinta">2 polos, bornes tapados y la caja cerrada. La tecla va en el</text>
+      <text x="350" y="504" class="t11 tinta">costado, lejos de la tapa que se abre.</text>
+    </svg>
+    <p class="nota">Como el timbre tiene salida de pulsador de 12 V, el relé se conecta <b>en lugar del pulsador</b>: no toca los 220 V. El dibujo es de la placa NodeMCU ESP-32S de 38 pines (con CP2102 y micro-USB), vista de frente con el USB abajo. Los pines tienen el mismo nombre que la serigrafía de la placa (borde punteado: pines delicados al arrancar o de la memoria flash, no se usan).</p>
+  </section>
+
+  <!-- ===== LA PÁGINA ===== -->
+  <section class="panel p-pagina">
+    <h2>La página del timbre</h2>
+    <div class="celu" id="celu">
+      <iframe id="frame" src="../web/index.html?sim=1" title="Página del timbre"></iframe>
+    </div>
+  </section>
+
+  <!-- ===== CONTROL ===== -->
+  <section class="panel p-control">
+    <h2>Simulación</h2>
+
+    <div class="bloque">
+      <h3>Reloj</h3>
+      <p class="hora-sim" id="hora-sim">—</p>
+      <div class="fila-b">
+        <button class="btn" id="b-antes">5 s antes del próximo timbre</button>
+      </div>
+      <label class="campo">Ir a otra hora
+        <span class="fila-b"><input type="datetime-local" step="1" id="t-sim"><button class="btn" id="b-ir">Ir</button></span>
+      </label>
+      <div class="fila-b velocidad" role="group" aria-label="Velocidad del reloj">
+        <span>Velocidad</span>
+        <button class="btn chico" data-vel="1" aria-pressed="true">×1</button>
+        <button class="btn chico" data-vel="10" aria-pressed="false">×10</button>
+        <button class="btn chico" data-vel="60" aria-pressed="false">×60</button>
+        <button class="btn chico" data-vel="600" aria-pressed="false">×600</button>
+      </div>
+    </div>
+
+    <div class="bloque">
+      <h3>Qué pasa si…</h3>
+      <label class="check"><input type="checkbox" id="c-wifi" checked><span>Hay Wi-Fi del colegio</span></label>
+      <label class="check"><input type="checkbox" id="c-rtc" checked><span>El reloj DS3231 está conectado</span></label>
+      <button class="btn" id="b-luz">Cortar la luz y volver</button>
+    </div>
+
+    <div class="bloque">
+      <h3>Qué hizo el timbre</h3>
+      <ol class="bitacora" id="bitacora"><li class="vacio">Todavía nada.</li></ol>
+    </div>
+
+    <button class="btn chico" id="b-reset">Borrar los datos del simulador</button>
+  </section>
+
+</main>
+
+<script src="../web/plantillas.js"></script>
+<script src="nucleo.js"></script>
+<script src="caja.js"></script>
+<script src="qr.js"></script>
+<script src="u8g2-fuentes.js"></script>
+<script src="u8g2.js"></script>
+<script src="oled.js"></script>
+</body>
+</html>

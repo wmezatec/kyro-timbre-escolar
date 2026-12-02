@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b6b58">
+<title>Kyro Timbre</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 8c-10 0-16 8-16 18v10l-6 10h44l-6-10V26c0-10-6-18-16-18z' fill='%23ffe14d' stroke='%2316130f' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='54' r='6' fill='%23d9381a' stroke='%2316130f' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="app">
+
+  <header class="barra-sup">
+    <div class="marca"><svg class="ico" aria-hidden="true"><use href="#i-campana"/></svg><span>Kyro Timbre</span></div>
+    <div class="estado-sup" role="group" aria-label="Estado del timbre">
+      <button type="button" class="st st-boton" data-st="wifi" aria-label="Wi-Fi" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-wifi"/></svg><i class="dot mal"></i></button>
+      <span class="st" data-st="rtc" role="img" aria-label="Reloj"><svg class="ico" aria-hidden="true"><use href="#i-reloj-s"/></svg><i class="dot mal"></i></span>
+    </div>
+  </header>
+
+  <nav id="nav" aria-label="Secciones">
+    <div class="marca marca-lat"><svg class="ico" aria-hidden="true"><use href="#i-campana"/></svg><span>Kyro Timbre</span></div>
+    <div class="estado-sup estado-lat" role="group" aria-label="Estado del timbre">
+    <button type="button" class="st st-boton" data-st="wifi" aria-label="Wi-Fi" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-wifi"/></svg><i class="dot mal"></i></button>
+    <span class="st" data-st="rtc" role="img" aria-label="Reloj"><svg class="ico" aria-hidden="true"><use href="#i-reloj-s"/></svg><i class="dot mal"></i></span>
+  </div>
+    <button class="tab" data-vista="inicio" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-campana"/></svg><span>Inicio</span></button>
+    <button class="tab" data-vista="horarios"><svg class="ico" aria-hidden="true"><use href="#i-reloj"/></svg><span>Horarios</span></button>
+    <button class="tab" data-vista="calendario"><svg class="ico" aria-hidden="true"><use href="#i-calendario"/></svg><span>Calendario</span></button>
+    <button class="tab" data-vista="ajustes"><svg class="ico" aria-hidden="true"><use href="#i-tuerca"/></svg><span>Ajustes</span></button>
+    <p class="pie-nav">Escuela · timbre automático</p>
+  </nav>
+
+  <main>
+    <div id="offline" class="aviso aviso-rojo" role="alert" hidden>
+      <b>Sin conexión con el timbre.</b> Revisá que el celular esté en la misma Wi-Fi. Sigo intentando.
+    </div>
+
+    <!-- ===== INICIO ===== -->
+    <section id="v-inicio" class="vista">
+      <div id="sonando" class="sonando" role="status" hidden>
+        <div><b id="son-tit"></b><span id="son-sub"></span></div>
+        <button id="btn-parar" class="btn">Parar</button>
+      </div>
+
+      <div class="inicio">
+        <div class="col">
+          <div class="reloj-card">
+            <div class="reloj" id="reloj" aria-live="off">00:00</div>
+            <div class="fecha" id="fecha">&nbsp;</div>
+          </div>
+
+          <div id="aviso-hora" class="aviso aviso-amarillo" hidden>
+            <b>El timbre no tiene la hora.</b> Los horarios automáticos están apagados hasta que la tenga. El botón manual y la emergencia siguen andando.
+            <button class="btn chico" id="btn-hora-aviso">Usar la hora de este celular</button>
+          </div>
+
+          <div class="card proximo">
+            <h2>Próximo timbre</h2>
+            <div id="proximo" class="prox-cont"></div>
+          </div>
+        </div>
+
+        <div class="col">
+          <button id="feriado" class="feriado" role="switch" aria-checked="false">
+            <span class="llave" aria-hidden="true"><i></i></span>
+            <span class="txt"><b>Feriado</b><em id="fer-sub">Suena normal</em></span>
+          </button>
+
+          <div class="acciones">
+            <button id="btn-manual" class="gran manual"><span>Manual</span><small>Suena mientras lo apretás</small></button>
+            <button id="btn-emerg" class="gran emerg"><span>Emergencia</span><small>Mantené apretado 3 s</small></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== HORARIOS ===== -->
+    <section id="v-horarios" class="vista" hidden>
+      <div class="titulo-vista">
+        <h1>Horarios</h1>
+        <div class="grupo">
+          <button class="btn" id="btn-plantillas">Plantillas</button>
+          <button class="btn primario" id="btn-agregar">Agregar</button>
+        </div>
+      </div>
+      <div class="dias-vista" id="dias-vista" role="tablist" aria-label="Día de la semana"></div>
+      <ul class="lista" id="lista-horarios"></ul>
+    </section>
+
+    <!-- ===== CALENDARIO ===== -->
+    <section id="v-calendario" class="vista" hidden>
+      <div class="titulo-vista"><h1>Calendario</h1></div>
+      <div class="card">
+        <label class="fila-sw">
+          <span class="txt"><b>Feriados nacionales</b><em id="cal-estado">—</em></span>
+          <span class="interruptor"><input type="checkbox" id="cal-nac" aria-label="Tomar los feriados nacionales"><span></span></span>
+        </label>
+        <button class="btn chico" id="cal-actualizar">Actualizar ahora</button>
+      </div>
+      <div class="card">
+        <div class="mes-nav">
+          <button class="btn ico-btn" id="mes-ant" aria-label="Mes anterior">‹</button>
+          <h2 id="mes-tit">—</h2>
+          <button class="btn ico-btn" id="mes-sig" aria-label="Mes siguiente">›</button>
+        </div>
+        <div id="cal-rango" class="aviso aviso-amarillo" hidden><b>Tocá el primer día y después el último.</b> <button class="btn chico" id="cal-rango-cancelar">Cancelar</button></div>
+        <div id="cal-aviso" class="aviso aviso-amarillo" hidden></div>
+        <div class="cal-grid" id="cal-grid"></div>
+        <div class="leyenda-cal"><span class="ley fer">Feriado</span><span class="ley hoy">Hoy</span><span class="ley man-no">No suena</span><span class="ley man-si">Suena igual</span></div>
+      </div>
+      <div class="card"><h2>Próximos días sin timbre</h2><ul class="lista-fer" id="prox-fer"></ul></div>
+      <div class="card">
+        <h2>Días cargados a mano</h2>
+        <ul class="lista-fer" id="man-fer"></ul>
+        <button class="btn" id="btn-rango">Agregar días sin timbre</button>
+        <p class="nota">Para vacaciones, feriados de la Provincia o días de la escuela: tocá el primer día y después el último en el calendario.</p>
+      </div>
+    </section>
+
+    <!-- ===== AJUSTES ===== -->
+    <section id="v-ajustes" class="vista" hidden>
+      <div class="titulo-vista"><h1>Ajustes</h1></div>
+      <div class="ajustes-grid">
+
+        <div class="card">
+          <h2>Cuánto suena</h2>
+          <label class="campo">El timbre suena durante
+            <select id="aj-dur">
+              <option value="3">3 segundos</option><option value="5">5 segundos</option><option value="8">8 segundos</option>
+              <option value="10">10 segundos</option><option value="15">15 segundos</option><option value="20">20 segundos</option>
+              <option value="30">30 segundos</option>
+            </select>
+          </label>
+          <label class="campo">Emergencia suena durante
+            <select id="aj-emerg">
+              <option value="10">10 segundos</option><option value="20">20 segundos</option>
+              <option value="30">30 segundos</option><option value="60">1 minuto</option>
+              <option value="90">1 minuto y medio</option><option value="120">2 minutos</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>Hora</h2>
+          <p id="aj-hora" class="dato">--:--</p>
+          <button class="btn" id="btn-hora">Usar la hora de este celular</button>
+        </div>
+
+        <div class="card">
+          <h2>Wi-Fi</h2>
+          <p id="aj-wifi" class="dato">—</p>
+          <button class="btn" id="btn-wifi">Cambiar Wi-Fi</button>
+        </div>
+
+        <div class="card ancho">
+          <h2>Actualizar</h2>
+          <p class="dato">Versión instalada: <b id="upd-version">—</b></p>
+          <label class="campo">Repositorio de actualizaciones
+            <input type="text" id="aj-repo" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="usuario/repositorio">
+          </label>
+          <div class="grupo">
+            <button class="btn" id="btn-buscar">Buscar actualización</button>
+            <label class="btn" for="upd-archivo">Subir archivo .bin</label>
+            <input type="file" id="upd-archivo" accept=".bin" hidden>
+          </div>
+          <p id="upd-msg" class="nota"></p>
+          <button class="btn primario" id="btn-instalar" hidden>Instalar</button>
+          <div class="progreso" id="upd-prog" hidden>
+            <div class="barra"><i id="upd-barra"></i></div>
+            <span id="upd-fase"></span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<!-- ===== Diálogos ===== -->
+<dialog id="dlg-horario">
+  <form>
+    <h2 id="h-titulo">Horario</h2>
+    <label class="campo">Hora
+      <input type="time" id="h-hora" required>
+    </label>
+    <div class="campo">Días
+      <div class="dias" id="h-dias"></div>
+    </div>
+    <label class="campo">Nombre
+      <input type="text" id="h-etiqueta" maxlength="24" required>
+    </label>
+    <div class="sugerencias" id="h-sug"></div>
+    <label class="campo fila-check"><input type="checkbox" id="h-activo"> Está activo</label>
+    <p class="error" id="h-error" role="alert"></p>
+    <div class="botones">
+      <button type="button" class="btn peligro" id="h-borrar">Borrar</button>
+      <span class="espacio"></span>
+      <button type="button" class="btn cancelar">Cancelar</button>
+      <button class="btn primario">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-plantillas">
+  <form method="dialog">
+    <h2>Plantillas</h2>
+    <p class="nota">Reemplazan todos los horarios actuales. Después los podés ajustar uno por uno.</p>
+    <div id="lista-plantillas"></div>
+    <div class="botones"><button class="btn">Cerrar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-dia">
+  <form>
+    <h2 id="d-titulo">Día</h2>
+    <p class="nota" id="d-motivo"></p>
+    <div class="opciones" id="d-ops" role="radiogroup" aria-label="Qué hace el timbre ese día"></div>
+    <div class="botones"><button type="button" class="btn cancelar">Cancelar</button><button class="btn primario">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-rango">
+  <form>
+    <h2>Días sin timbre</h2>
+    <p class="nota" id="r-rango"></p>
+    <label class="campo">Nombre
+      <input type="text" id="r-motivo" maxlength="40" required placeholder="Vacaciones de invierno">
+    </label>
+    <div class="sugerencias" id="r-sug"></div>
+    <p class="error" id="r-error" role="alert"></p>
+    <div class="botones"><button type="button" class="btn cancelar">Cancelar</button><button class="btn primario">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-wifi">
+  <form>
+    <h2>Cambiar Wi-Fi</h2>
+    <div class="redes-cab"><b>Redes disponibles</b><button type="button" class="btn chico" id="w-buscar">Buscar de nuevo</button></div>
+    <ul id="w-redes" class="redes" aria-live="polite"><li class="vacio">Buscando redes…</li></ul>
+    <label class="campo">Nombre de la red (tocá una de la lista o escribila)
+      <input type="text" id="w-ssid" maxlength="32" required autocomplete="off">
+    </label>
+    <div class="campo">
+      <label for="w-clave">Contraseña</label>
+      <div class="clave-caja">
+        <input type="password" id="w-clave" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" class="ojo" id="w-ojo" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña"><svg class="ico" aria-hidden="true"><use href="#i-ojo-no"/></svg></button>
+      </div>
+    </div>
+    <p class="nota">El timbre se reconecta solo. Si esta página deja de responder, conectá el celular a la misma red y volvé a entrar.</p>
+    <div class="botones"><button type="button" class="btn cancelar">Cancelar</button><button class="btn primario">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirmar">
+  <form method="dialog">
+    <h2 id="c-titulo">¿Seguro?</h2>
+    <p id="c-texto" class="nota"></p>
+    <div class="botones"><button value="no" class="btn">Cancelar</button><button value="si" class="btn peligro" id="c-ok">Sí</button></div>
+  </form>
+</dialog>
+
+<!-- Íconos -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-campana" viewBox="0 0 32 32"><path d="M16 4c-5.5 0-9 4.2-9 9.5V18l-3 5h24l-3-5v-4.5C25 8.200 21.500 4 16 4z" fill="#ffe14d" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="27" r="2.800" fill="#d9381a" stroke="currentColor" stroke-width="2.200"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#ffe14d" stroke="currentColor" stroke-width="2.400"/><path d="M16 9v7l5 3" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-ojo" viewBox="0 0 32 32"><path d="M2 16c4-7 9-10 14-10s10 3 14 10c-4 7-9 10-14 10S6 23 2 16z" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round"/><circle cx="16" cy="16" r="4.500" fill="currentColor"/></symbol>
+  <symbol id="i-ojo-no" viewBox="0 0 32 32"><path d="M3 12c4 6 9 9 13 9s9-3 13-9M7 18l-3 5M16 21.500V27M25 18l3 5" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 32 32"><path d="M3 12c7-6.500 19-6.500 26 0M8 17.500c4.500-4 11.500-4 16 0M13 23c1.800-1.600 4.200-1.600 6 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="27" r="2.200" fill="currentColor"/></symbol>
+  <symbol id="i-reloj-s" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 9v7l5 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-calendario" viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="4" fill="#ffe14d" stroke="currentColor" stroke-width="2.400"/><path d="M4 13h24M10 3v6M22 3v6" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/></symbol>
+  <symbol id="i-tuerca" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="#ffe14d" stroke="currentColor" stroke-width="2.400" stroke-dasharray="5 2.600"/><circle cx="16" cy="16" r="3.600" fill="#fffaf0" stroke="currentColor" stroke-width="2.400"/></symbol>
+</svg>
+
+<script src="plantillas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
