@@ -462,6 +462,19 @@ void wifiTick() {
 /* ---------- tarea de red: feriados de internet y actualizaciones desde GitHub ---------- */
 volatile Job jobPedido = J_NADA; volatile bool jobListo = false; volatile int jobCodigo = 0; String jobRespuesta; String urlBin, versionNueva;
 
+// Lector de la respuesta de internet para ArduinoJson: espera a que lleguen los datos (la respuesta viene en varios pedazos por la red) en vez de
+// darla por terminada apenas no hay nada para leer en ese instante. Termina cuando se cierra la conexión o pasan 6 s sin recibir nada.
+struct LectorHttp : public Stream {
+  WiFiClient* c;
+  explicit LectorHttp(WiFiClient* cli) : c(cli) {}
+  bool esperar() { uint32_t t0 = millis(); while (!c->available()) { if (!c->connected() || millis() - t0 > 6000) return false; delay(2); } return true; }
+  int available() override { return c->available(); }
+  int read() override { return esperar() ? c->read() : -1; }
+  int peek() override { return esperar() ? c->peek() : -1; }
+  size_t readBytes(char* b, size_t n) override { size_t i = 0; while (i < n) { int x = read(); if (x < 0) break; b[i++] = (char)x; } return i; }
+  size_t write(uint8_t) override { return 0; }
+};
+
 bool bajarFeriados(String& error) {
   int anio = campos(time(nullptr)).y; bool ok = true;
   for (int a = anio; a <= anio + 1; a++) {
@@ -471,7 +484,7 @@ bool bajarFeriados(String& error) {
     int code = http.GET();
     if (code != 200) { logf("Feriados %d: HTTP %d", a, code); ok = false; http.end(); continue; }
     JsonDocument filtro; filtro[0]["fecha"] = true; filtro[0]["nombre"] = true; filtro[0]["tipo"] = true;
-    JsonDocument d; DeserializationError er = deserializeJson(d, http.getStream(), DeserializationOption::Filter(filtro)); http.end();
+    JsonDocument d; LectorHttp lec(http.getStreamPtr()); DeserializationError er = deserializeJson(d, lec, DeserializationOption::Filter(filtro)); http.end();
     if (er || !d.is<JsonArray>()) { logf("Feriados %d: respuesta rara", a); ok = false; continue; }
     char pref[6]; snprintf(pref, sizeof pref, "%d-", a);
     BLOQUEAR();
@@ -503,8 +516,8 @@ int buscarVersion(String& error) {
   if (code == 404) { http.end(); error = "Todavía no hay versiones publicadas en GitHub"; return 404; }
   if (code != 200) { http.end(); error = "GitHub no respondió (" + String(code) + ")"; return 502; }
   JsonDocument filtro; filtro["tag_name"] = true; filtro["assets"][0]["name"] = true; filtro["assets"][0]["browser_download_url"] = true;
-  JsonDocument d; DeserializationError er = deserializeJson(d, http.getStream(), DeserializationOption::Filter(filtro)); http.end();
-  if (er) { error = "No entendí la respuesta de GitHub"; return 502; }
+  JsonDocument d; LectorHttp lec(http.getStreamPtr()); DeserializationError er = deserializeJson(d, lec, DeserializationOption::Filter(filtro)); http.end();
+  if (er) { logf("GitHub: no se pudo leer la respuesta (%s)", er.c_str()); error = "No entendí la respuesta de GitHub"; return 502; }
   String tag = d["tag_name"] | ""; if (tag.startsWith("v")) tag.remove(0, 1);
   versionNueva = tag; urlBin = "";
   for (JsonObject a : d["assets"].as<JsonArray>()) if (String(a["name"] | "") == ARCHIVO_BIN) urlBin = String(a["browser_download_url"] | "");

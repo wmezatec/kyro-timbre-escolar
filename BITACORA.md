@@ -45,6 +45,12 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - Verificación en la PC: relé y buzzer coinciden en 5.995 de 5.995 muestras, 9 golpes en 12 s y ninguno de más de 0,5 s. En la placa se probó un ciclo de 4 s (el patrón de la campana lo confirma el oído del usuario).
 - El simulador también arma la emergencia como una secuencia de golpes. Además, como en el firmware, el timbre, el manual y la emergencia suenan aunque se esté actualizando.
 
+### Lectura de GitHub (hallado al publicar)
+- Al publicar la 0.2.0 el aparato dejó de entender la respuesta de GitHub ("No entendí la respuesta"). La respuesta (3 a 4 KB) llega en varios pedazos y el lector la daba por terminada cuando no había datos en ese instante: un fallo que en 0.1.0 ya aparecía de forma intermitente (1 de 25) y que las notas largas de la publicación volvieron constante.
+- Arreglo: un lector (`LectorHttp`) que espera los datos hasta 6 s, usado para la respuesta de GitHub y para los feriados. Verificación en la placa: 51 de 51 búsquedas bien, y 12 de 12 descargas de feriados.
+- **Límite de GitHub:** la API sin cuenta permite 60 consultas por hora por conexión (las 9 últimas búsquedas de la prueba dieron 403). Cada timbre consulta una vez por noche, así que alcanza para decenas de aparatos detrás de la misma conexión, pero no para pruebas repetidas ni para colegios con muchísimos aparatos. Mejora posible: leer la versión del redireccionamiento de `releases/latest` y bajar `releases/latest/download/timbre.bin`, que no pasa por la API.
+- Los aparatos que sigan en 0.1.0 pueden fallar de forma intermitente al buscar la actualización; reintentan cada noche.
+
 ### Cambios de la página y el simulador
 - Pantalla de PIN con teclado numérico, bloqueo con cuenta regresiva, "Cambiar PIN", "Cerrar sesión" y "Ver diagnóstico" en Ajustes. El simulador implementa la misma API (PIN inicial 1234; `?pin=1234` lo precarga).
 - La pantalla del aparato muestra el PIN debajo del QR al apretar Manual + Feriado.
