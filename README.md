@@ -21,9 +21,9 @@ Se puede adelantar el reloj ("5 s antes del próximo timbre"), cortar el Wi-Fi, 
 - **Emergencia:** sonido prolongado (30 s por defecto); funciona siempre, aun en feriado. En la caja hay que **mantener apretado 3 segundos** (tres pulsos cortos: al apretar, al segundo 1 y al segundo 2; a los 3 s empieza a sonar continuo) y se para con **un solo toque**. En la página es igual: mantener apretado 3 segundos (con los tres pulsos) y se para con un toque.
 - En cada horario el timbre suena **un solo sonido continuo** (8 s por defecto, se ajusta en Ajustes). No hay toques corto, normal o largo. Un buzzer dentro de la caja suena a la vez que el timbre.
 - Cambiar la Wi-Fi: si no encuentra la red guardada, crea la suya (`Kyro-Timbre`) para volver a configurarla desde el celular. Mientras tanto sigue sonando con el reloj.
-- Actualizar: desde la página, subiendo un archivo `.bin` o tocando "Buscar actualización" (baja la última versión del repositorio maestro `wmezatec/kyro-timbre-escolar`; todos los timbres actualizan de ahí). Los horarios no se pierden.
+- Actualizar: desde la página, subiendo un archivo `.bin` o tocando "Buscar actualización" (baja la última versión del repositorio maestro `wmezatec/kyro-timbre-escolar`; todos los timbres actualizan de ahí). Los horarios no se pierden. Además, de madrugada (entre las 3:00 y las 4:00, un minuto distinto en cada aparato) el timbre mira solo si hay una versión nueva y la instala en silencio: no suena y, al terminar, hace solo dos bips cortos. No lo hace si suena algo o si hay un timbre programado en los próximos 10 minutos; se apaga con el interruptor "Actualizar solo de madrugada" de Ajustes.
 - Si el timbre se queda sin hora (sin DS3231 ni internet), no suena solo hasta tenerla; manual y emergencia siguen andando.
-- Al encender hace 3 bips con el buzzer. En emergencia el buzzer hace la señal de evacuación T3 (ISO 8201: 3 pitidos de 0,5 s y 1,5 s de pausa) mientras la campana suena continua.
+- Al encender hace 3 bips con el buzzer. En emergencia el buzzer hace la señal de evacuación T3 (ISO 8201: 3 pitidos de 0,5 s y 1,5 s de pausa) y la campana (el relé) hace el mismo patrón.
 - Con la red propia `Kyro-Timbre` encendida, el timbre contesta como si tuviera internet para que el celular no se pase a los datos móviles; si igual no abre, desactivar los datos móviles.
 
 ## Cómo se abre la página (QR en la pantalla)
@@ -54,7 +54,18 @@ arduino-cli upload  --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs -p COM7 
 - Un timbre nuevo arranca **sin horarios**: los carga el colegio desde la página (hay plantillas).
 - Si no hay hora (reloj sin pila y sin internet), no suena solo; la pantalla pide poner la hora.
 - El relé nunca queda encendido más de 2 minutos y, si el programa se cuelga, el perro guardián lo reinicia con el relé apagado.
+- **PIN de 4 números:** para entrar a la página hace falta un PIN. El aparato genera uno al azar la primera vez y se ve en su pantalla apretando **Manual + Feriado** juntos (aparece el QR y debajo el PIN). Se cambia en Ajustes, "Cambiar PIN". La página recibe una llave (`X-Token`) que manda en cada pedido, así una página de otro sitio no puede hacer sonar el timbre. Tras 5 PIN equivocados el ingreso se bloquea 30 s, y el bloqueo se duplica hasta 15 min. Los botones de la caja no piden PIN.
+- **Guardado a prueba de cortes de luz:** cada archivo se escribe aparte y recién entonces reemplaza al anterior, así que un corte en medio del guardado no borra los horarios.
+- **Actualización con vuelta atrás:** una versión nueva queda "a prueba" durante 1 minuto; si el programa se cuelga o reinicia antes de confirmarse, el aparato vuelve solo a la versión anterior.
+- **Servicio a distancia:** en Ajustes, "Ver diagnóstico" muestra versión, tiempo encendido, cantidad de reinicios y su motivo (encendido, perro guardián, error del programa, baja tensión…), memoria libre y señal Wi-Fi. De madrugada (4:30), si lleva más de 20 horas encendido y no hay un timbre cerca, se reinicia solo para limpiar la memoria.
+- El servidor de la página corre aparte del programa principal: una conexión lenta o colgada no frena los botones ni el relé.
 - La versión sale de la constante `VERSION` de `timbre.ino`. Para publicar: cargar en GitHub una release de `wmezatec/kyro-timbre-escolar` con el archivo `timbre.bin` (el `.bin` que deja `arduino-cli compile`).
+
+## Pruebas
+
+`firmware/pruebas/` compila el código real del firmware en la PC con un ESP32 simulado y lo prueba a fondo: fechas 2000–2100, el programador (semana, año completo, desborde del contador de 49 días, saltos de hora), el relé con 240.000 eventos al azar, cortes de luz mientras se guarda, 300.000 llamadas a la API con entradas rotas o maliciosas, el próximo timbre y los botones, y el PIN. Se corre con `python firmware/pruebas/correr.py` (hace falta `zig` o `clang++`/`g++`, y ArduinoJson). Después de cualquier cambio de firmware hay que correrlas y compilar. Las pruebas en la placa y los hallazgos están en `BITACORA.md`.
+
+Para probar versiones en la placa hay dos interruptores de compilación que no existen en producción: `-DKYRO_DEPURAR` (muestra el PIN por USB) y `-DKYRO_MALO` (una versión que se cuelga a los 3 s, para probar la vuelta atrás). Se pasan con `--build-property "compiler.cpp.extra_flags=-DKYRO_DEPURAR"`.
 
 ## Hardware
 

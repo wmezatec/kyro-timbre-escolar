@@ -56,11 +56,6 @@ void iconoCampana(int x, int y, int s) {            // s: alto aproximado
   u8g2.drawBox(cx - r - 3, y + r + 1 + s / 3, 2 * r + 7, 3);
   u8g2.drawDisc(cx, y + s - 1, 2);
 }
-void iconoAviso(int x, int y, int s) {
-  u8g2.drawTriangle(x + s / 2, y, x + s, y + s - 2, x, y + s - 2);
-  u8g2.setDrawColor(0); u8g2.drawBox(x + s / 2 - 1, y + s / 3, 3, s / 3); u8g2.drawBox(x + s / 2 - 1, y + s - 8, 3, 3); u8g2.setDrawColor(1);
-}
-
 /* pantallas */
 void pCuenta(uint32_t ms) {                         // mantiene apretada la emergencia: 3 casillas, una por segundo
   centrado("EMERGENCIA", 18, F_TIT, 6);
@@ -102,10 +97,10 @@ void pActualizando() {
   centrado(f, 53, F_TXT, 4);
   char b[24]; snprintf(b, sizeof b, "No apagar · %d%%", upd.pct); u8g2.setFont(u8g2_font_5x8_tf); centrado(b, 63, F_CH + 1, 1);
 }
-void pSinHora() {
-  iconoAviso(3, 10, 38);
-  izquierda("SIN HORA", 46, 30, 80, F_TIT + 2, 4);
-  izquierda("Poné la hora", 46, 47, 81, F_CH, 2); izquierda("timbre.local", 46, 61, 81, F_CH, 2);
+// mientras todavía no hay dirección (conectando a la Wi-Fi, o a punto de encender la red propia), el QR no serviría: se avisa
+bool hayDireccion() { return ipActual() != "0.0.0.0"; }
+void pConectando() {
+  u8g2.setFont(u8g2_font_helvB14_tf); centrado("Buscando", 28, F_TIT + 2, 4); centrado("la Wi-Fi...", 50, F_TIT + 2, 4);
 }
 // el QR se dibuja desde la función que llama el generador al terminar
 void dibujarQR(esp_qrcode_handle_t qr) {
@@ -118,13 +113,16 @@ void dibujarQR(esp_qrcode_handle_t qr) {
   u8g2.setDrawColor(1);
 }
 // la dirección entera: en una línea si entra; si no, partida después del segundo número
-void pQR() {
+void pQR(bool sinHora = false, bool conPin = false) {
   String ip = ipActual(); String url = "HTTP://" + ip;          // en mayúsculas el QR es más chico (modo alfanumérico) y sus módulos se ven más grandes
   esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT(); cfg.display_func = dibujarQR; cfg.max_qrcode_version = 2; cfg.qrcode_ecc_level = ESP_QRCODE_ECC_LOW;
   esp_qrcode_generate(&cfg, url.c_str());
   const int x = 68, w = 59; bool red = wifiRed();
-  izquierda(red ? "Escaneá" : "Conectate a", x, 14, w, F_TXT + 1, 3);
-  izquierda(red ? "para abrir" : "Kyro-Timbre", x, 28, w, F_TXT + 1, 3);
+  izquierda(!red ? "Conectate a" : sinHora ? "Sin hora" : "Escaneá", x, 14, w, F_TXT + 1, 3);                   // sin hora: el QR sirve para ponerla desde el celular
+  izquierda(!red ? "Kyro-Timbre" : sinHora ? "Escaneá" : "para abrir", x, 28, w, F_TXT + 1, 3);
+  if (conPin) {                                                    // Manual + Feriado: además del QR se ve el PIN (hace falta estar frente al aparato)
+    izquierda("PIN", x, 42, w, F_CH, 2); u8g2.setFont(u8g2_font_helvB14_tf); u8g2.drawStr(x, 60, pinActual.c_str()); return;
+  }
   u8g2.setFont(u8g2_font_6x12_tf);
   if (u8g2.getUTF8Width(ip.c_str()) <= w) { izquierda(red ? ip.c_str() : "y escaneá", x, 44, w, F_CH, 2); izquierda(red ? "timbre.local" : ip.c_str(), x, 59, w, F_CH, 2); }
   else {
@@ -162,13 +160,13 @@ void pantallaDibujar() {
   if (!pantallaOk) return;
   u8g2.clearBuffer(); u8g2.setDrawColor(1); u8g2.setFontMode(1);
   if (emHold) pCuenta(millis() - emT0);
-  else if (upd.activo) pActualizando();
   else if (toque.tipo == T_EMERG) pEmergencia();
+  else if (upd.activo) pActualizando();
   else if (toque.tipo == T_MANUAL) pManual();
   else if (toque.tipo == T_TIMBRE) pSonando();
-  else if (qrFijoOn) pQR();                                // Manual + Feriado apretados juntos
-  else if (!horaFijada) pSinHora();
-  else if ((millis() / 1000) % 14 >= 9) pQR();          // cada 14 s, 5 s muestra el QR con la dirección
+  else if (qrFijoOn && hayDireccion()) pQR(false, true);              // Manual + Feriado apretados juntos
+  else if (!horaFijada) { if (hayDireccion()) pQR(true); else pConectando(); }          // sin hora: se muestra el QR para abrir la página y ponerla
+  else if ((millis() / 1000) % 14 >= 9 && hayDireccion()) pQR();          // cada 14 s, 5 s muestra el QR con la dirección
   else pHora();
   u8g2.sendBuffer();
 }

@@ -10,7 +10,24 @@
 </head>
 <body>
 
-<div id="app">
+<!-- ===== Ingreso con PIN ===== -->
+<div id="pin" role="dialog" aria-modal="true" aria-labelledby="pin-titulo" hidden>
+  <div class="pin-caja">
+    <div class="marca"><svg class="ico" aria-hidden="true"><use href="#i-campana"/></svg><span>Kyro Timbre</span></div>
+    <h1 id="pin-titulo">Ingresá el PIN</h1>
+    <div class="pin-puntos" id="pin-puntos" role="img" aria-label="0 de 4 dígitos"><i></i><i></i><i></i><i></i></div>
+    <p class="pin-msg" id="pin-msg" role="alert"></p>
+    <div class="pin-teclado" id="pin-teclado">
+      <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+      <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+      <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+      <span></span><button type="button" data-k="0">0</button>
+      <button type="button" data-k="borrar" aria-label="Borrar"><svg class="ico" aria-hidden="true"><use href="#i-borrar"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<div id="app" hidden>
 
   <header class="barra-sup">
     <div class="marca"><svg class="ico" aria-hidden="true"><use href="#i-campana"/></svg><span>Kyro Timbre</span></div>
@@ -158,6 +175,10 @@
         <div class="card ancho">
           <h2>Actualizar</h2>
           <p class="dato">Versión instalada: <b id="upd-version">—</b></p>
+          <label class="fila-sw">
+            <span class="txt"><b>Actualizar solo de madrugada</b></span>
+            <span class="interruptor"><input type="checkbox" id="aj-auto" aria-label="Actualizar solo de madrugada"><span></span></span>
+          </label>
           <div class="grupo">
             <button class="btn" id="btn-buscar">Buscar actualización</button>
             <label class="btn" for="upd-archivo">Subir archivo .bin</label>
@@ -169,6 +190,19 @@
             <div class="barra"><i id="upd-barra"></i></div>
             <span id="upd-fase"></span>
           </div>
+        </div>
+
+        <div class="card">
+          <h2>Seguridad</h2>
+          <div class="grupo">
+            <button class="btn" id="btn-pin">Cambiar PIN</button>
+            <button class="btn" id="btn-salir">Cerrar sesión</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Diagnóstico</h2>
+          <button class="btn" id="btn-diag">Ver diagnóstico</button>
         </div>
 
       </div>
@@ -254,6 +288,35 @@
   </form>
 </dialog>
 
+<dialog id="dlg-pin" aria-labelledby="pn-titulo">
+  <form>
+    <h2 id="pn-titulo">Cambiar PIN</h2>
+    <label class="campo">PIN actual
+      <input type="password" id="pn-actual" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+    </label>
+    <label class="campo">PIN nuevo
+      <input type="password" id="pn-nuevo" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+    </label>
+    <p class="error" id="pn-error" role="alert"></p>
+    <div class="botones"><button type="button" class="btn cancelar">Cancelar</button><button class="btn primario">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-diag" aria-labelledby="dg-titulo">
+  <form method="dialog">
+    <h2 id="dg-titulo">Diagnóstico</h2>
+    <dl class="diag" id="diag">
+            <div><dt>Versión</dt><dd id="dg-version">—</dd></div>
+            <div><dt>Encendido hace</dt><dd id="dg-uptime">—</dd></div>
+            <div><dt>Reinicios</dt><dd id="dg-reinicios">—</dd></div>
+            <div><dt>Último reinicio</dt><dd id="dg-ultimo">—</dd></div>
+            <div><dt>Memoria libre</dt><dd id="dg-mem">—</dd></div>
+            <div><dt>Señal Wi-Fi</dt><dd id="dg-senal">—</dd></div>
+          </dl>
+    <div class="botones"><button class="btn primario">Cerrar</button></div>
+  </form>
+</dialog>
+
 <dialog id="dlg-confirmar">
   <form method="dialog">
     <h2 id="c-titulo">¿Seguro?</h2>
@@ -271,6 +334,7 @@
   <symbol id="i-wifi" viewBox="0 0 32 32"><path d="M3 12c7-6.500 19-6.500 26 0M8 17.500c4.500-4 11.500-4 16 0M13 23c1.800-1.600 4.200-1.600 6 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="27" r="2.200" fill="currentColor"/></symbol>
   <symbol id="i-reloj-s" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 9v7l5 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-calendario" viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="4" fill="#ffe14d" stroke="currentColor" stroke-width="2.400"/><path d="M4 13h24M10 3v6M22 3v6" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/></symbol>
+  <symbol id="i-borrar" viewBox="0 0 32 32"><path d="M11 7h16v18H11L3 16z" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linejoin="round"/><path d="M15 12l8 8M23 12l-8 8" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></symbol>
   <symbol id="i-tuerca" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="#ffe14d" stroke="currentColor" stroke-width="2.400" stroke-dasharray="5 2.600"/><circle cx="16" cy="16" r="3.600" fill="#fffaf0" stroke="currentColor" stroke-width="2.400"/></symbol>
 </svg>
 

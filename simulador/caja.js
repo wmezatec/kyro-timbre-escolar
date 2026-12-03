@@ -277,8 +277,15 @@ $('#m-esc').addEventListener('click', () => modo(true));
 
 /* ---------- la página habla con el núcleo ---------- */
 const frame = $('#frame');
+// Saltear la pantalla de PIN en pruebas: abrir el simulador con ?pin=1234 (el PIN inicial) precarga el token en la página (mismo origen).
+// Sin ese parámetro, la página pide el PIN la primera vez.
+(function () {
+  const pin = new URLSearchParams(location.search).get('pin');
+  try { if (pin && /^\d{4}$/.test(pin)) localStorage.setItem('kyro-token', N.tokenDe(pin)); } catch (e) { /* nada */ }
+  frame.src = '../web/index.html?sim=1';
+})();
 addEventListener('message', (ev) => {
   const m = ev.data;
   if (!m || m.kind !== 'api' || ev.source !== frame.contentWindow) return;
-  Promise.resolve(N.handle(m.metodo, m.ruta, m.cuerpo)).then((r) => ev.source.postMessage({ kind: 'res', id: m.id, status: r.status, data: r.data }, '*'));
+  Promise.resolve(N.handle(m.metodo, m.ruta, m.cuerpo, m.token)).then((r) => ev.source.postMessage({ kind: 'res', id: m.id, status: r.status, data: r.data }, '*'));
 });

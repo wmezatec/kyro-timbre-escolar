@@ -20,13 +20,15 @@
 #include <qrcode.h>             // el generador de QR que ya trae el core de ESP32 (esp_qrcode)
 #include <esp_task_wdt.h>
 #include <esp_sntp.h>
+#include <esp_ota_ops.h>
+#include <mbedtls/sha256.h>
 #include <sys/time.h>
 #include <time.h>
 #include <vector>
 #include <algorithm>
 #include "webdata.h"
 
-#define VERSION "0.1.0"
+#define VERSION "0.2.0"
 #define GITHUB_REPO "wmezatec/kyro-timbre-escolar"   // repositorio maestro: todos los timbres bajan de acá las actualizaciones
 #define ARCHIVO_BIN "timbre.bin"                    // el archivo que se busca dentro de cada versión
 
@@ -47,7 +49,7 @@ struct Campos { int y, mo, d, h, mi, s, dow; };     // dow: 1 = lunes ... 7 = do
 struct DiaInfo { char motivo[100]; bool manual; uint8_t modo; bool silencio; bool autoFlag; char tipo[16]; };
 struct Proximo { bool hay; char hora[6]; char etiqueta[49]; int dia; int dow; int64_t enSeg; };
 struct Boton { uint8_t pin; bool estable; bool crudo; uint32_t t; };
-enum Job : uint8_t { J_NADA, J_FERIADOS, J_BUSCAR, J_INSTALAR };
+enum Job : uint8_t { J_NADA, J_FERIADOS, J_BUSCAR, J_INSTALAR, J_AUTO };
 
 /* ---------- datos que se guardan ---------- */
 struct Horario { char id[13]; char hora[6]; uint8_t dias; char etiqueta[49]; bool activo; };   // dias: bit 0 = lunes ... bit 6 = domingo
@@ -56,6 +58,7 @@ struct Feriado { char fecha[11]; char nombre[56]; char tipo[16]; };
 
 Horario horarios[MAX_HORARIOS]; int nHor = 0;
 uint16_t duracionSeg = 8, emergenciaSeg = 30;
+bool autoActualizar = true;                              // actualizarse solo de madrugada (se apaga en Ajustes)
 bool feriadoWeb = false; char feriadoWebDia[11] = "";
 bool calNac = true;
 DiaManual manual[MAX_MANUAL]; int nMan = 0;
@@ -69,13 +72,20 @@ SemaphoreHandle_t mtx;                      // protege el calendario (lo toca la
 enum Tipo : uint8_t { T_NADA, T_TIMBRE, T_MANUAL, T_EMERG, T_AVISO };
 struct { Tipo tipo = T_NADA; char etiqueta[49] = ""; uint32_t fin = 0; uint32_t vence = 0; uint32_t ini = 0; bool conVence = false; } toque;
 bool rele = false;
-struct { bool activo = false; char fase[12] = ""; int pct = 0; } upd;
+struct { bool activo = false; char fase[12] = ""; int pct = 0; uint32_t desde = 0; } upd;
 bool horaFijada = false, rtcPresente = false;
-int64_t lastMin = 0;
+int64_t lastMin = 0, maxMin = 0;              // maxMin: el último minuto ya revisado (si la hora se corrige hacia atrás, no se repiten los timbres)
 bool emHold = false; uint32_t emT0 = 0; uint8_t emPasos = 0;
-uint32_t reiniciarEn = 0;
+uint32_t reiniciarEn = 0, reiniciarDesde = 0;
 WebServer server(80);
 Preferences prefs;
+// El servidor web corre en su propia tarea (para que una conexión lenta no frene los botones ni el relé); lo que toca el estado compartido
+// (la API, la pantalla) se hace con esta guardia puesta, igual que el programa principal.
+SemaphoreHandle_t mtxE;
+struct GuardiaE { GuardiaE() { xSemaphoreTakeRecursive(mtxE, portMAX_DELAY); } ~GuardiaE() { xSemaphoreGiveRecursive(mtxE); } };
+Preferences seg;                                         // PIN, clave secreta, contador de reinicios y versión que se está probando
+String pinActual, secreto; uint32_t reinicios = 0; const char* motivoReinicio = "Encendido";
+uint8_t pinFallos = 0; uint32_t pinBloqueoHasta = 0;     // tras 5 intentos fallidos el ingreso se bloquea un rato (en memoria: no se borra desde la red)
 
 /* ---------- utilidades ---------- */
 void logf(const char* fmt, ...) {
@@ -108,12 +118,20 @@ bool fechaValida(const char* s) {
   if (!s || strlen(s) != 10) return false;
   for (int i = 0; i < 10; i++) if (i == 4 || i == 7 ? s[i] != '-' : !isdigit((unsigned char)s[i])) return false;
   int y, m, d; sscanf(s, "%d-%d-%d", &y, &m, &d);
-  return y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1) return false;
+  static const uint8_t dm[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  int tope = dm[m - 1] + (m == 2 && (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) ? 1 : 0);
+  return d <= tope;
 }
 int64_t diasDe(const char* s) { int y, m, d; sscanf(s, "%d-%d-%d", &y, &m, &d); return diasDesdeCivil(y, m, d); }
 bool horaValida(const char* h) { return h && strlen(h) == 5 && isdigit((unsigned char)h[0]) && isdigit((unsigned char)h[1]) && h[2] == ':' && isdigit((unsigned char)h[3]) && isdigit((unsigned char)h[4]) && minutos(h) / 60 < 24 && (h[3] - '0') < 6; }
 size_t utf8len(const char* s) { size_t n = 0; for (; *s; s++) if (((uint8_t)*s & 0xC0) != 0x80) n++; return n; }
-void copiar(char* dst, size_t n, const char* src) { strlcpy(dst, src ? src : "", n); }
+void copiar(char* dst, size_t n, const char* src) {      // si no entra, se corta en el límite de una letra (nunca a la mitad de un acento)
+  if (!n) return; if (!src) src = "";
+  size_t l = strlen(src);
+  if (l >= n) { l = n - 1; while (l > 0 && ((uint8_t)src[l] & 0xC0) == 0x80) l--; }
+  memcpy(dst, src, l); dst[l] = 0;
+}
 
 /* ---------- reloj DS3231 (guarda hora UTC) ---------- */
 uint8_t bcd(uint8_t v) { return v - 6 * (v >> 4); }
@@ -121,11 +139,13 @@ uint8_t aBcd(uint8_t v) { return v + 6 * (v / 10); }
 bool rtcLeer(time_t& utc) {
   Wire.beginTransmission(0x68); Wire.write(0); if (Wire.endTransmission() != 0) return false;
   if (Wire.requestFrom(0x68, 7) != 7) return false;
-  uint8_t s = bcd(Wire.read() & 0x7F), mi = bcd(Wire.read() & 0x7F), h = bcd(Wire.read() & 0x3F);
+  uint8_t s = bcd(Wire.read() & 0x7F), mi = bcd(Wire.read() & 0x7F), hb = Wire.read(), h;
+  if (hb & 0x40) h = (bcd(hb & 0x1F) % 12) + ((hb & 0x20) ? 12 : 0);       // el reloj estaba en modo 12 horas (bit 6): bit 5 = PM
+  else h = bcd(hb & 0x3F);
   Wire.read(); uint8_t d = bcd(Wire.read() & 0x3F), mo = bcd(Wire.read() & 0x1F), a = bcd(Wire.read());
   Wire.beginTransmission(0x68); Wire.write(0x0F); Wire.endTransmission(); Wire.requestFrom(0x68, 1);
   bool perdio = Wire.available() ? (Wire.read() & 0x80) : true;           // el bit OSF dice que el reloj se quedó sin pila
-  if (perdio || a < 24 || mo < 1 || mo > 12 || d < 1) return false;
+  if (perdio || a < 24 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return false;
   utc = (time_t)(diasDesdeCivil(2000 + a, mo, d) * 86400 + h * 3600 + mi * 60 + s);
   return true;
 }
@@ -138,18 +158,58 @@ void rtcEscribir(time_t utc) {
 }
 void fijarHora(time_t utc, bool aRtc) {
   struct timeval tv = { utc, 0 }; settimeofday(&tv, nullptr);
-  horaFijada = true; lastMin = utc / 60;
+  horaFijada = true; lastMin = maxMin = utc / 60;
   if (aRtc && rtcPresente) rtcEscribir(utc);
 }
-volatile bool ntpAviso = false;
+volatile bool ntpAviso = false; bool horaPorInternet = false;      // la hora se sacó de internet (y no solo del reloj o del celular)
 void alSincronizar(struct timeval*) { ntpAviso = true; }
 
+
+/* ---------- PIN de 4 números ---------- */
+// El aparato se maneja desde la página con un PIN. La página lo manda a /api/login y recibe un "token" (un resumen SHA-256 de la clave secreta del
+// aparato y el PIN) que después manda en cada pedido. Cambiar el PIN cambia la clave secreta: los tokens viejos dejan de servir.
+String sha256hex(const String& e) {
+  uint8_t h[32]; mbedtls_sha256((const uint8_t*)e.c_str(), e.length(), h, 0);
+  static const char* X = "0123456789abcdef"; String r; r.reserve(64); for (int i = 0; i < 32; i++) { r += X[h[i] >> 4]; r += X[h[i] & 15]; } return r;
+}
+String tokenValido() { return sha256hex(secreto + ":" + pinActual).substring(0, 32); }
+bool igualConstante(const String& a, const String& b) { if (a.length() != b.length()) return false; uint8_t d = 0; for (unsigned i = 0; i < a.length(); i++) d |= (uint8_t)(a[i] ^ b[i]); return d == 0; }
+String aleatorioHex(int n) { static const char* X = "0123456789abcdef"; String r; for (int i = 0; i < n; i++) r += X[esp_random() & 15]; return r; }
+bool pinValido(const String& p) { if (p.length() != 4) return false; for (int i = 0; i < 4; i++) if (p[i] < '0' || p[i] > '9') return false; return true; }
+uint32_t bloqueoSeg() { return (pinBloqueoHasta && !vencido(pinBloqueoHasta)) ? (pinBloqueoHasta - millis() + 999) / 1000 : 0; }
+void seguridadIniciar() {
+  seg.begin("seg", false); pinActual = seg.getString("pin", ""); secreto = seg.getString("sec", "");
+  if (!pinValido(pinActual)) { char b[5]; snprintf(b, sizeof b, "%04u", (unsigned)(esp_random() % 10000)); pinActual = b; seg.putString("pin", pinActual); secreto = ""; }
+  if (secreto.length() != 32) { secreto = aleatorioHex(32); seg.putString("sec", secreto); logf("PIN inicial generado (se ve en la pantalla con Manual + Feriado)"); }
+  reinicios = seg.getUInt("boots", 0) + 1; seg.putUInt("boots", reinicios);
+#ifdef KYRO_DEPURAR
+  logf("DEPURACION PIN=%s", pinActual.c_str());          // solo en las versiones de prueba
+#endif
+}
+void anotarParticion() { const esp_partition_t* q = esp_ota_get_boot_partition(); if (q) seg.putString("otaPart", q->label); }
+const char* textoReinicio(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON: return "Encendido"; case ESP_RST_SW: return "Reinicio programado"; case ESP_RST_PANIC: return "Error del programa";
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "Perro guardián"; case ESP_RST_BROWNOUT: return "Baja tensión";
+    case ESP_RST_EXT: return "Botón reset"; case ESP_RST_DEEPSLEEP: return "Despertó"; default: return "Desconocido";
+  }
+}
+
 /* ---------- guardado en la memoria (LittleFS) ---------- */
-void guardarJson(const char* ruta, JsonDocument& doc) { File f = LittleFS.open(ruta, "w"); if (f) { serializeJson(doc, f); f.close(); } }
+// Se escribe en "<archivo>.tmp" y recién cuando está completo se cambia el nombre (la operación es atómica): si se corta la luz o falla la
+// escritura a la mitad, el archivo anterior queda intacto. Devuelve false si no se pudo guardar.
+bool guardarJson(const char* ruta, JsonDocument& doc) {
+  String tmp = String(ruta) + ".tmp"; File f = LittleFS.open(tmp.c_str(), "w");
+  if (!f) { logf("No se pudo abrir %s para guardar", ruta); return false; }
+  size_t esperado = measureJson(doc), n = serializeJson(doc, f); f.close();
+  if (n != esperado || doc.overflowed()) { LittleFS.remove(tmp.c_str()); logf("No se pudo guardar %s (memoria llena o sin lugar)", ruta); return false; }
+  if (!LittleFS.rename(tmp.c_str(), ruta)) { LittleFS.remove(tmp.c_str()); logf("No se pudo reemplazar %s", ruta); return false; }
+  return true;
+}
 bool leerJson(const char* ruta, JsonDocument& doc) { File f = LittleFS.open(ruta, "r"); if (!f) return false; bool ok = !deserializeJson(doc, f); f.close(); return ok; }
 
 void guardarCfg() {
-  JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["feriadoWeb"] = feriadoWeb; d["feriadoWebDia"] = feriadoWebDia; d["calNac"] = calNac;
+  JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["feriadoWeb"] = feriadoWeb; d["feriadoWebDia"] = feriadoWebDia; d["calNac"] = calNac; d["autoAct"] = autoActualizar;
   guardarJson("/cfg.json", d);
 }
 void guardarHorarios() {
@@ -173,7 +233,7 @@ void guardarFeriados() {
 void cargarTodo() {
   JsonDocument d;
   if (leerJson("/cfg.json", d)) {
-    duracionSeg = d["duracionSeg"] | 8; emergenciaSeg = d["emergenciaSeg"] | 30; feriadoWeb = d["feriadoWeb"] | false; calNac = d["calNac"] | true;
+    int du = d["duracionSeg"] | 8, em = d["emergenciaSeg"] | 30; duracionSeg = (du >= 1 && du <= 60) ? du : 8; emergenciaSeg = (em >= 10 && em <= 120) ? em : 30; feriadoWeb = d["feriadoWeb"] | false; calNac = d["calNac"] | true; autoActualizar = d["autoAct"] | true;
     copiar(feriadoWebDia, sizeof feriadoWebDia, d["feriadoWebDia"] | "");
   }
   d.clear();
@@ -182,6 +242,7 @@ void cargarTodo() {
     Horario& h = horarios[nHor++]; memset(&h, 0, sizeof h);
     copiar(h.id, sizeof h.id, o["id"] | ""); copiar(h.hora, sizeof h.hora, o["hora"] | "00:00"); copiar(h.etiqueta, sizeof h.etiqueta, o["etiqueta"] | "");
     h.activo = o["activo"] | false; for (int k : o["dias"].as<JsonArray>()) if (k >= 1 && k <= 7) h.dias |= 1 << (k - 1);
+    if (!horaValida(h.hora) || !h.dias) nHor--;                                  // un horario roto en el archivo se descarta en vez de cargarse
   }
   d.clear();
   if (leerJson("/manual.json", d)) for (JsonObject o : d.as<JsonArray>()) {
@@ -248,11 +309,11 @@ void tickToque() {
   if (toque.tipo == T_NADA) { if (rele) setRele(false); return; }
   if (toque.conVence && vencido(toque.vence)) { parar(); logf("Manual: se perdió la conexión, se cortó solo"); }
   else if (vencido(toque.fin)) parar();
-  // emergencia: el buzzer hace la señal de evacuación T3 (ISO 8201): 3 pitidos de 0,5 s con 0,5 s de silencio y 1,5 s de pausa, de a 4 s
-  else if (toque.tipo == T_EMERG && rele) { uint32_t t = (millis() - toque.ini) % 4000; digitalWrite(PIN_BUZZER, (t < 500 || (t >= 1000 && t < 1500) || (t >= 2000 && t < 2500)) ? HIGH : LOW); }
+  // emergencia: la campana (el relé) y el buzzer hacen juntos la señal de evacuación T3 (ISO 8201): 3 golpes de 0,5 s con 0,5 s de silencio y
+  // 1,5 s de pausa, de a 4 s. (setRele también maneja el buzzer, así que los dos siguen el mismo patrón.)
+  else if (toque.tipo == T_EMERG) { uint32_t t = (millis() - toque.ini) % 4000; setRele(t < 500 || (t >= 1000 && t < 1500) || (t >= 2000 && t < 2500)); }
 }
 void disparar(const Horario& h) {
-  if (upd.activo) return logf("No suena %s %s: se está actualizando", h.hora, h.etiqueta);
   if (silencioAhora()) return logf("No suena %s %s: feriado", h.hora, h.etiqueta);
   if (toque.tipo != T_NADA) return logf("No suena %s %s: ya estaba sonando", h.hora, h.etiqueta);
   iniciar(T_TIMBRE, h.etiqueta, duracionSeg * 1000UL);      // un solo sonido continuo
@@ -261,14 +322,19 @@ void disparar(const Horario& h) {
 void programador() {
   if (!horaFijada) return;
   int64_t cur = time(nullptr) / 60;
-  if (cur < lastMin) { lastMin = cur; return; }
+  if (cur < lastMin) {                                       // la hora se corrigió hacia atrás
+    if (lastMin - cur > 10) maxMin = cur;                    // si fue un cambio grande, se empieza de nuevo; si fueron pocos minutos, no se repite ningún timbre
+    lastMin = cur; return;
+  }
   if (cur == lastMin) return;
   int64_t desde = max(lastMin + 1, cur - 1);                 // si el programa se atrasó, recupera como mucho 1 minuto
   lastMin = cur;
   for (int64_t m = desde; m <= cur; m++) {
+    if (m <= maxMin) continue;                               // ese minuto ya se revisó
     Campos c = campos((time_t)(m * 60)); char hm[6]; snprintf(hm, sizeof hm, "%02d:%02d", c.h, c.mi);
     for (int i = 0; i < nHor; i++) if (horarios[i].activo && !strcmp(horarios[i].hora, hm) && (horarios[i].dias & (1 << (c.dow - 1)))) disparar(horarios[i]);
   }
+  if (cur > maxMin) maxMin = cur;
 }
 bool proximo(Proximo& p) {
   time_t ahora = time(nullptr); Campos c = campos(ahora); int ahoraMin = c.h * 60 + c.mi;
@@ -291,7 +357,6 @@ bool proximo(Proximo& p) {
 /* ---------- manual y emergencia ---------- */
 // Manual: suena mientras se mantiene apretado. Desde la página llega "mantener" cada segundo; si deja de llegar, se calla solo a los 3 s.
 bool manualBajar(bool web, const char** error) {
-  if (upd.activo) { *error = "Se está actualizando"; return false; }
   if (toque.tipo != T_NADA && toque.tipo != T_MANUAL) { *error = "Ya está sonando"; return false; }
   if (toque.tipo == T_NADA) { iniciar(T_MANUAL, "Manual", 60000); logf("Manual: suena mientras lo mantenés apretado"); }
   if (web) { toque.conVence = true; toque.vence = millis() + 3000; }
@@ -300,12 +365,11 @@ bool manualBajar(bool web, const char** error) {
 void manualSoltar() { if (toque.tipo == T_MANUAL) { parar(); logf("Manual: soltaste el botón"); } }
 bool emergencia(bool arrancar, const char** error) {
   if (!arrancar) { if (toque.tipo != T_NADA) { parar(); logf("Emergencia detenida"); } return true; }
-  if (upd.activo) { *error = "Se está actualizando"; return false; }
   iniciar(T_EMERG, "Emergencia", emergenciaSeg * 1000UL); logf("EMERGENCIA activada"); return true;
 }
 // Desde la caja hay que mantener apretado 3 s, con un pulso corto del timbre apenas se aprieta, a 1 s y a 2 s; a los 3 s arranca la emergencia.
 // Soltar antes cancela. Para pararla alcanza con un toque.
-void pulsoAviso() { if (toque.tipo == T_NADA && !upd.activo) iniciar(T_AVISO, "Aviso", 150); }
+void pulsoAviso() { if (toque.tipo == T_NADA) iniciar(T_AVISO, "Aviso", 150); }
 void emergenciaCancelar() { emHold = false; }
 void emergenciaBajar() {
   emergenciaCancelar();
@@ -364,7 +428,13 @@ DNSServer dns; bool dnsOn = false;       // en la red propia, el DNS contesta si
 bool apActivo = false, mdnsOk = false, estabaConectado = false, intentandoSta = false; uint32_t wifiT0 = 0;   // intentandoSta: está probando conectarse a la Wi-Fi del colegio
 bool wifiRed() { return WiFi.status() == WL_CONNECTED; }
 String ipActual() { return wifiRed() ? WiFi.localIP().toString() : WiFi.softAPIP().toString(); }
+// para saber por qué no se conecta: 201 = no encuentra la red, 15/202/204 = clave incorrecta, 205 = falló la conexión
+void alDesconectarWifi(arduino_event_id_t ev, arduino_event_info_t info) {
+  static uint32_t ultimo = 0; if (ev != ARDUINO_EVENT_WIFI_STA_DISCONNECTED || millis() - ultimo < 4000) return;
+  ultimo = millis(); logf("Wi-Fi: no se pudo conectar a la red (motivo %d)", (int)info.wifi_sta_disconnected.reason);
+}
 void wifiEmpezar() {
+  WiFi.onEvent(alDesconectarWifi);
   WiFi.persistent(false); WiFi.setHostname("timbre"); WiFi.mode(WIFI_STA);
   if (wifiSsid.length()) { WiFi.begin(wifiSsid.c_str(), wifiClave.c_str()); intentandoSta = true; }
   wifiT0 = millis();
@@ -469,28 +539,50 @@ void tareaRed(void*) {
       String error;
       if (j == J_FERIADOS) { bool ok = bajarFeriados(error); jobCodigo = ok ? 200 : 502; proxFeriados = millis() + (ok ? 24UL * 3600000UL : 15UL * 60000UL); }
       else if (j == J_BUSCAR) { jobCodigo = buscarVersion(error); }
+      else if (j == J_AUTO) {                       // actualización de madrugada: si hay versión nueva se instala sola, en silencio (el timbre no suena)
+        int c = buscarVersion(error);
+        if (c == 200 && cmpVersion(VERSION, versionNueva) < 0) {
+          logf("Actualización automática: hay una versión nueva (%s), se instala", versionNueva.c_str());
+          upd.activo = true; upd.pct = 0; upd.desde = millis(); copiar(upd.fase, sizeof upd.fase, "descargando");
+          bool ok = instalarDesdeGithub(error); jobCodigo = ok ? 200 : 502;
+          if (ok) { prefs.putBool("actNoche", true); seg.putString("otaVer", versionNueva); anotarParticion(); reiniciarEn = millis() + 1500; } else { logf("Actualización automática fallida: %s", error.c_str()); upd.activo = false; }
+        } else { jobCodigo = c; if (c == 200) logf("Actualización automática: ya tiene la última versión (%s)", VERSION); else logf("Actualización automática: %s", error.c_str()); }
+      }
       else if (j == J_INSTALAR) {
-        parar(); upd.activo = true; upd.pct = 0; copiar(upd.fase, sizeof upd.fase, "descargando");
+        parar(); upd.activo = true; upd.pct = 0; upd.desde = millis(); copiar(upd.fase, sizeof upd.fase, "descargando");
         bool ok = instalarDesdeGithub(error); jobCodigo = ok ? 200 : 502; if (!ok) logf("Actualización fallida: %s", error.c_str());
-        if (ok) reiniciarEn = millis() + 1500; else upd.activo = false;
+        if (ok) { seg.putString("otaVer", versionNueva); anotarParticion(); reiniciarEn = millis() + 1500; } else upd.activo = false;
       }
       jobRespuesta = error; jobListo = true; jobPedido = J_NADA;
     }
     vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
-// pide un trabajo a la tarea de red y espera la respuesta, sin dejar de atender el relé
+// pide un trabajo a la tarea de red y espera la respuesta. Se llama desde la API (con la guardia puesta): mientras espera se suelta,
+// para que el programa principal (botones, relé, pantalla) siga andando.
 int hacerTrabajo(Job j, String& error, uint32_t maxMs) {
   uint32_t t0 = millis();
-  while (jobPedido != J_NADA && millis() - t0 < maxMs) { servicio(); delay(10); }
+  xSemaphoreGiveRecursive(mtxE);
+  while (jobPedido != J_NADA && millis() - t0 < maxMs) delay(10);
   jobListo = false; jobPedido = j;
-  while (!jobListo && millis() - t0 < maxMs) { servicio(); delay(10); }
-  if (!jobListo) { error = "No hubo respuesta a tiempo"; return 504; }
+  while (!jobListo && millis() - t0 < maxMs) delay(10);
+  bool ok = jobListo;
+  xSemaphoreTakeRecursive(mtxE, portMAX_DELAY);
+  if (!ok) { error = "No hubo respuesta a tiempo"; return 504; }
   error = jobRespuesta; return jobCodigo;
 }
 void mantenimientoRed() {
   if (!wifiRed() || !horaFijada || jobPedido != J_NADA || toque.tipo != T_NADA || upd.activo) return;
-  if (pedirFeriadosYa || (proxFeriados && vencido(proxFeriados))) { pedirFeriadosYa = false; proxFeriados = millis() + 15UL * 60000UL; jobListo = false; jobPedido = J_FERIADOS; }
+  if (pedirFeriadosYa || (proxFeriados && vencido(proxFeriados))) { pedirFeriadosYa = false; proxFeriados = millis() + 15UL * 60000UL; jobListo = false; jobPedido = J_FERIADOS; return; }
+  // Actualización automática: una vez por noche, entre las 3:00 y las 4:00 (el minuto depende de cada aparato, para que no consulten todos juntos).
+  // No se hace si suena algo ni si hay un timbre programado en los próximos 10 minutos (por ejemplo, una fábrica con turno de noche).
+  static uint32_t ultimaVez = 0; static int diaAuto = -1; static const int minutoAuto = (int)(ESP.getEfuseMac() % 50);
+  if (!autoActualizar || millis() - ultimaVez < 5000) return;
+  ultimaVez = millis();
+  Campos c = campos(time(nullptr)); int hoy = c.mo * 32 + c.d;
+  if (c.h != 3 || c.mi < minutoAuto || hoy == diaAuto) return;
+  Proximo p; if (proximo(p) && p.dia == 0 && p.enSeg < 600) return;
+  diaAuto = hoy; jobListo = false; jobPedido = J_AUTO; logf("Actualización automática: buscando versión nueva");
 }
 
 #include "pantalla.h"
@@ -500,10 +592,18 @@ void mantenimientoRed() {
 uint32_t ultimoSeg = 0;
 void mantenimiento() {
   if (ntpAviso) {                                   // llegó la hora de internet
-    ntpAviso = false; time_t t = time(nullptr); if (!horaFijada) lastMin = t / 60; horaFijada = true; if (rtcPresente) rtcEscribir(t); logf("Hora ajustada con internet");
+    ntpAviso = false; horaPorInternet = true; time_t t = time(nullptr); if (!horaFijada) lastMin = maxMin = t / 60; horaFijada = true; if (rtcPresente) rtcEscribir(t); logf("Hora ajustada con internet");
   }
   if (millis() - ultimoSeg < 1000) return;
   ultimoSeg = millis();
+  if (upd.activo && millis() - upd.desde > 600000UL) { upd.activo = false; logf("Actualización: se agotó el tiempo (10 min), se libera el aparato"); }
+  // Reinicio de limpieza: de madrugada (4:30) si lleva más de 20 horas encendido, o cuando la memoria libre quedó muy partida. Solo si no suena
+  // nada, no se está actualizando y no hay un timbre en los próximos 10 minutos.
+  if (horaFijada && !reiniciarEn && toque.tipo == T_NADA && !upd.activo && jobPedido == J_NADA && millis() > 3600000UL) {
+    Campos c = campos(time(nullptr)); bool noche = millis() > 20UL * 3600000UL && c.h == 4 && c.mi >= 30, partida = ESP.getMaxAllocHeap() < 30000;
+    Proximo p; bool cerca = proximo(p) && p.dia == 0 && p.enSeg < 600;
+    if ((noche || partida) && !cerca) { logf(partida ? "Reinicio programado: la memoria libre está muy partida" : "Reinicio programado de la madrugada"); reiniciarEn = millis() + 500; }
+  }
   if (horaFijada && feriadoWeb) { char h[11]; hoyTxt(h); if (strcmp(feriadoWebDia, h)) { feriadoWeb = false; feriadoWebDia[0] = 0; guardarCfg(); logf("Feriado de hoy: se apagó solo (nuevo día)"); } }
   mantenimientoRed();
 }
@@ -516,9 +616,19 @@ void setup() {
   Serial.begin(115200); logf("Kyro Timbre %s", VERSION);
   esp_task_wdt_config_t wd = { .timeout_ms = 15000, .idle_core_mask = 0, .trigger_panic = true };       // si el programa se cuelga, se reinicia (y el relé queda apagado)
   esp_task_wdt_reconfigure(&wd); esp_task_wdt_add(nullptr);
-  mtx = xSemaphoreCreateRecursiveMutex();
+  mtx = xSemaphoreCreateRecursiveMutex(); mtxE = xSemaphoreCreateRecursiveMutex();
   if (!LittleFS.begin(true)) logf("No se pudo abrir la memoria");
   cargarTodo();
+  seguridadIniciar(); motivoReinicio = textoReinicio(esp_reset_reason()); logf("Arranque %s (reinicio número %u): %s", VERSION, (unsigned)reinicios, motivoReinicio);
+  { String esperada = seg.getString("otaPart", ""), nueva = seg.getString("otaVer", "");       // si se instaló una versión, se anotó en qué partición iba a arrancar
+    if (esperada.length()) {
+      const esp_partition_t* ahora = esp_ota_get_running_partition();
+      if (ahora && esperada == ahora->label) logf("Versión nueva %s en prueba (se confirma a los 60 s si anda bien)", VERSION);       // la marca se borra recién cuando se confirma
+      else { seg.remove("otaPart"); seg.remove("otaVer"); logf("La versión nueva (%s) no arrancó bien: el aparato volvió solo a la %s", nueva.length() ? nueva.c_str() : "?", VERSION); }
+    } }
+#ifdef KYRO_MALO
+  delay(3000); abort();                                    // solo para probar la vuelta atrás: una versión que se cuelga a propósito
+#endif
   Wire.begin(PIN_SDA, PIN_SCL); Wire.setClock(400000);
   Wire.beginTransmission(0x68); rtcPresente = Wire.endTransmission() == 0;
   time_t t; if (rtcPresente && rtcLeer(t)) { fijarHora(t, false); logf("Hora del reloj DS3231"); } else logf(rtcPresente ? "El reloj DS3231 perdió la hora" : "No hay reloj DS3231");
@@ -527,18 +637,38 @@ void setup() {
   sntp_set_time_sync_notification_cb(alSincronizar); configTime(0, 0, "pool.ntp.org", "time.google.com");
   apiIniciar();
   xTaskCreatePinnedToCore(tareaRed, "red", 20480, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(tareaWeb, "web", 10240, nullptr, 1, nullptr, 0);
   // al encenderse: bip, bip, bip con el buzzer (el relé no se toca, el timbre de la pared no suena); no se repite en los reinicios del propio programa
-  if (esp_reset_reason() != ESP_RST_SW) for (int i = 0; i < 3; i++) { digitalWrite(PIN_BUZZER, HIGH); delay(120); digitalWrite(PIN_BUZZER, LOW); delay(120); esp_task_wdt_reset(); }
+  if (prefs.getBool("actNoche", false)) {                  // se actualizó solo de madrugada: solo dos bips cortos, para no despertar a nadie
+    prefs.putBool("actNoche", false);
+    for (int i = 0; i < 2; i++) { digitalWrite(PIN_BUZZER, HIGH); delay(60); digitalWrite(PIN_BUZZER, LOW); delay(120); esp_task_wdt_reset(); }
+  } else if (esp_reset_reason() != ESP_RST_SW) for (int i = 0; i < 3; i++) { digitalWrite(PIN_BUZZER, HIGH); delay(120); digitalWrite(PIN_BUZZER, LOW); delay(120); esp_task_wdt_reset(); }
+}
+
+// El servidor web atiende en su propia tarea: si un celular manda un pedido a medias, solo se frena esta tarea, no los botones ni el relé.
+volatile uint32_t webLatidos = 0;
+void tareaWeb(void*) { for (;;) { server.handleClient(); webLatidos++; vTaskDelay(pdMS_TO_TICKS(2)); } }
+
+// Vuelta atrás automática: una versión nueva queda "a prueba" hasta que demuestre que anda (1 minuto sin colgarse, con el programa principal y el
+// servidor web vivos). Si se reinicia antes, el cargador de arranque vuelve solo a la versión anterior. Hay que pisar la función del core de Arduino
+// que la daba por buena apenas arrancaba.
+extern "C" bool verifyRollbackLater() { return true; }
+void validarVersion() {
+  static bool hecho = false; static uint32_t vueltas = 0; if (hecho) return; vueltas++;
+  if (millis() > 60000 && vueltas > 3000 && webLatidos > 100) { esp_ota_mark_app_valid_cancel_rollback(); hecho = true; if (seg.isKey("otaPart")) { seg.remove("otaPart"); seg.remove("otaVer"); logf("Actualización completada: ahora es la versión %s", VERSION); } else logf("Versión %s validada", VERSION); }
 }
 
 void loop() {
-  if (dnsOn) dns.processNextRequest();
-  servicio();
-  server.handleClient();
-  wifiTick();
-  programador();
-  mantenimiento();
-  pantallaTick();
-  if (reiniciarEn && vencido(reiniciarEn)) { logf("Reiniciando"); delay(100); ESP.restart(); }
+  { GuardiaE g;
+    if (dnsOn) dns.processNextRequest();
+    servicio();
+    wifiTick();
+    programador();
+    mantenimiento();
+    pantallaTick();
+    validarVersion();
+    // un reinicio pedido espera a que termine de sonar lo que esté sonando (como mucho 2,5 minutos)
+    if (reiniciarEn && vencido(reiniciarEn) && (toque.tipo == T_NADA || vencido(reiniciarEn + 150000UL))) { logf("Reiniciando"); delay(100); ESP.restart(); }
+  }
   delay(2);
 }

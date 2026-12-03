@@ -370,3 +370,29 @@ dialog h2 { font-size: 1.3rem; margin-bottom: 0; }
 .st-boton { background: transparent; border: none; padding: 4px 6px; margin: -4px -6px; border-radius: 12px; color: inherit; font: inherit; cursor: pointer; }
 .st-boton:hover { background: rgba(255, 250, 240, .18); }
 .st-boton:active { transform: translate(1px, 1px); }
+
+/* ---------- ingreso con PIN ---------- */
+#pin { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.pin-caja { width: 100%; max-width: 340px; display: grid; gap: 14px; justify-items: center; text-align: center; }
+.pin-caja h1 { font-family: var(--num); font-weight: 400; font-size: 1.6rem; }
+.pin-puntos { display: flex; gap: 16px; padding: 4px; }
+.pin-puntos i { width: 22px; height: 22px; border-radius: 50%; background: var(--paper); box-shadow: var(--inset); transition: background .12s, transform .12s; }
+.pin-puntos i.lleno { background: var(--ink); transform: scale(1.1); }
+.pin-msg { min-height: 2.8em; color: var(--red); font-weight: 800; }
+.pin-teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; width: 100%; padding: 0 6px 6px 0; }
+.pin-teclado button {
+  min-height: 64px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 800 1.7rem var(--ui); display: grid; place-items: center;
+  transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .15s ease;
+}
+.pin-teclado button:active { transform: translate(2px, 2px); box-shadow: var(--lift-lo); }
+.pin-teclado button:disabled { opacity: .45; transform: none; box-shadow: var(--lift); }
+.pin-teclado .ico { width: 30px; height: 30px; }
+.pin-caja.sacude { animation: sacude .4s; }
+@keyframes sacude { 20% { transform: translateX(-12px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-7px); } 80% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .pin-caja.sacude { animation: none; } .pin-puntos i { transition: none; } }
+@media (max-height: 560px) { .pin-teclado button { min-height: 48px; } .pin-caja { gap: 8px; } }
+
+/* ---------- diagnóstico y bitácora ---------- */
+.diag { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; }
+.diag dt { color: var(--muted); font-size: .85rem; font-weight: 700; }
+.diag dd { margin: 0; font-weight: 800; font-size: 1.05rem; }

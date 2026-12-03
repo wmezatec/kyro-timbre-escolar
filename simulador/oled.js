@@ -54,12 +54,6 @@
     u.drawBox(cx - r - 3, y + r + 1 + t, 2 * r + 7, 3);
     u.drawDisc(cx, y + s - 1, 2);
   }
-  function iconoAviso(x, y, s) {
-    const m = Math.trunc(s / 2), t = Math.trunc(s / 3);
-    u.drawTriangle(x + m, y, x + s, y + s - 2, x, y + s - 2);
-    u.setDrawColor(0); u.drawBox(x + m - 1, y + t, 3, t); u.drawBox(x + m - 1, y + s - 8, 3, 3); u.setDrawColor(1);
-  }
-
   /* ---------- pantallas ---------- */
   function pCuenta(ms) {                          // mantiene apretada la emergencia: 3 casillas, una por segundo
     centrado('EMERGENCIA', 18, TIT);
@@ -100,21 +94,19 @@
     centrado({ descargando: 'Descargando', subiendo: 'Subiendo', instalando: 'Instalando' }[up.fase] || 'Reiniciando', 53, TXT);
     u.setFont('5x8_tf'); centrado('No apagar · ' + up.pct + '%', 63, F(CH, 1, 1));
   }
-  function pSinHora() {
-    iconoAviso(3, 10, 38);
-    izquierda('SIN HORA', 46, 30, 80, F(TIT, 2, 4));
-    izquierda('Poné la hora', 46, 47, 81, CH); izquierda('timbre.local', 46, 61, 81, CH);
-  }
   // el QR con la dirección actual (módulos de 2×2 puntos, margen claro de 3 módulos) + indicaciones
-  function pQR(e) {
+  function pQR(e, sinHora, conPin) {
     const ip = e.wifi.ip, red = e.wifi.modo === 'red', x = 68, w = 59;
     const m = window.QR.matriz('HTTP://' + ip), q = 1, L = 62, n = m.length + 2 * q;          // 62 puntos de lado, 1 módulo de margen claro
     u.drawBox(1, 1, L, L); u.setDrawColor(0);                                              // los módulos miden 2 o 3 puntos (el QR de 21 × 21 casi llena la pantalla)
     const pos = (k) => 1 + Math.trunc((k * L) / n);
     m.forEach((fila, y) => fila.forEach((d, i) => { if (d) u.drawBox(pos(i + q), pos(y + q), pos(i + q + 1) - pos(i + q), pos(y + q + 1) - pos(y + q)); }));
     u.setDrawColor(1);
-    izquierda(red ? 'Escaneá' : 'Conectate a', x, 14, w, F(TXT, 1, 3));
-    izquierda(red ? 'para abrir' : 'Kyro-Timbre', x, 28, w, F(TXT, 1, 3));
+    izquierda(!red ? 'Conectate a' : sinHora ? 'Sin hora' : 'Escaneá', x, 14, w, F(TXT, 1, 3));                    // sin hora: el QR sirve para ponerla desde el celular
+    izquierda(!red ? 'Kyro-Timbre' : sinHora ? 'Escaneá' : 'para abrir', x, 28, w, F(TXT, 1, 3));
+    if (conPin) {                                                                          // Manual + Feriado: además del QR se ve el PIN
+      izquierda('PIN', x, 42, w, CH); u.setFont('helvB14_tf'); u.drawStr(x, 60, String(N.pin ? N.pin() : '1234')); return;
+    }
     u.setFont('6x12_tf');
     if (u.getUTF8Width(ip) <= w) { izquierda(red ? ip : 'y escaneá', x, 44, w, CH); izquierda(red ? 'timbre.local' : ip, x, 59, w, CH); }
     else {
@@ -145,12 +137,12 @@
     const e = N.estado(), t = performance.now(), cuenta = N.emergenciaContando;
     u.clearBuffer(); u.setDrawColor(1);
     if (cuenta !== null) pCuenta(cuenta);
-    else if (e.update) pActualizando(e.update);
     else if (e.sonando && e.sonando.tipo === 'emergencia') pEmergencia(t, e);
+    else if (e.update) pActualizando(e.update);
     else if (e.sonando && e.sonando.tipo === 'manual') pManual();
     else if (e.sonando && e.sonando.tipo === 'timbre') pSonando(e);
-    else if (window.QRFIJO) pQR(e);                          // Manual + Feriado apretados juntos
-    else if (!e.horaOk) pSinHora();
+    else if (window.QRFIJO) pQR(e, false, true);             // Manual + Feriado apretados juntos
+    else if (!e.horaOk) pQR(e, true);                         // sin hora: se muestra el QR para abrir la página y ponerla
     else if (Math.floor(t / 1000) % 14 >= 9) pQR(e);         // cada 14 s, 5 s muestra el QR con la dirección
     else pHora(e, t);
   }

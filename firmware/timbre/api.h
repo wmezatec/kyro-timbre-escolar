@@ -6,6 +6,7 @@ int64_t ahoraMs() { struct timeval tv; gettimeofday(&tv, nullptr); return (int64
 void enviarJson(int codigo, JsonDocument& d) { String s; serializeJson(d, s); server.send(codigo, "application/json", s); }
 void enviarError(int codigo, const char* msg) { JsonDocument d; d["error"] = msg; enviarJson(codigo, d); }
 void enviarOk() { server.send(200, "application/json", "{\"ok\":true}"); }
+bool autorizado();
 bool leerCuerpo(JsonDocument& d) { return !deserializeJson(d, server.arg("plain")); }
 
 const char* nombreTipo(Tipo t) { return t == T_TIMBRE ? "timbre" : t == T_MANUAL ? "manual" : t == T_EMERG ? "emergencia" : "aviso"; }
@@ -14,7 +15,7 @@ void apiEstado() {
   JsonDocument d;
   d["version"] = VERSION;
   if (horaFijada) d["ahoraMs"] = ahoraMs(); else d["ahoraMs"] = nullptr;
-  d["tzMin"] = TZ_SEG / 60; d["horaOk"] = horaFijada; d["rtc"] = rtcPresente;
+  d["tzMin"] = TZ_SEG / 60; d["horaOk"] = horaFijada; d["horaInternet"] = horaPorInternet; d["rtc"] = rtcPresente;
   JsonObject w = d["wifi"].to<JsonObject>();
   if (wifiRed()) { w["modo"] = "red"; w["ssid"] = WiFi.SSID(); } else { w["modo"] = "ap"; w["ssid"] = "Kyro-Timbre"; }
   w["ip"] = ipActual();
@@ -25,6 +26,9 @@ void apiEstado() {
   if (toque.tipo != T_NADA) { JsonObject o = d["sonando"].to<JsonObject>(); o["tipo"] = nombreTipo(toque.tipo); o["etiqueta"] = toque.etiqueta; o["restanteMs"] = max((int32_t)0, (int32_t)(toque.fin - millis())); }
   else d["sonando"] = nullptr;
   d["rele"] = rele;
+  JsonObject g = d["diag"].to<JsonObject>();         // para el service a distancia
+  g["uptimeSeg"] = millis() / 1000; g["reinicios"] = reinicios; g["ultimoReinicio"] = motivoReinicio;
+  g["heapLibre"] = ESP.getFreeHeap(); g["heapMinimo"] = ESP.getMinFreeHeap(); g["heapBloque"] = ESP.getMaxAllocHeap(); g["rssi"] = wifiRed() ? WiFi.RSSI() : 0;
   Proximo p;
   if (horaFijada && proximo(p)) { JsonObject o = d["proximo"].to<JsonObject>(); o["hora"] = p.hora; o["etiqueta"] = p.etiqueta; o["dia"] = p.dia; o["dow"] = p.dow; o["enSeg"] = p.enSeg; }
   else d["proximo"] = nullptr;
@@ -50,7 +54,7 @@ void apiHorariosPut() {
     if (!horaValida(hora)) { char m[40]; snprintf(m, sizeof m, "Hora inválida: %s", hora); return enviarError(422, m); }
     for (int k : o["dias"].as<JsonArray>()) if (k >= 1 && k <= 7) h.dias |= 1 << (k - 1); else return enviarError(422, "Elegí al menos un día");
     if (!h.dias) return enviarError(422, "Elegí al menos un día");
-    if (!utf8len(et) || utf8len(et) > 24) return enviarError(422, "El nombre va de 1 a 24 letras");
+    if (!utf8len(et) || utf8len(et) > 24 || strlen(et) >= sizeof h.etiqueta) return enviarError(422, "El nombre va de 1 a 24 letras");
     String id = o["id"].is<const char*>() ? String(o["id"].as<const char*>()) : String(o["id"].as<long>());
     if (!id.length() || id == "0") id = String((uint32_t)esp_random(), 36);
     copiar(h.id, sizeof h.id, id.c_str()); copiar(h.hora, sizeof h.hora, hora); copiar(h.etiqueta, sizeof h.etiqueta, et); h.activo = o["activo"] | false; n++;
@@ -58,12 +62,12 @@ void apiHorariosPut() {
   memcpy(horarios, nuevos, sizeof(Horario) * n); nHor = n; guardarHorarios(); logf("Horarios guardados (%d)", n); enviarOk();
 }
 
-void apiAjustesGet() { JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; enviarJson(200, d); }
+void apiAjustesGet() { JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["autoActualizar"] = autoActualizar; enviarJson(200, d); }
 void apiAjustesPut() {
   JsonDocument c; leerCuerpo(c); int d = c["duracionSeg"] | 0, e = c["emergenciaSeg"] | 0;
   if (!(d >= 1 && d <= 60)) return enviarError(422, "El timbre puede sonar de 1 a 60 segundos");
   if (!(e >= 10 && e <= 120)) return enviarError(422, "La emergencia va de 10 a 120 segundos");
-  duracionSeg = d; emergenciaSeg = e; guardarCfg(); logf("Ajustes guardados"); enviarOk();
+  duracionSeg = d; emergenciaSeg = e; if (!c["autoActualizar"].isNull()) autoActualizar = c["autoActualizar"] | true; guardarCfg(); logf("Ajustes guardados"); enviarOk();
 }
 
 /* ---------- calendario ---------- */
@@ -119,12 +123,12 @@ void apiCalendario(HTTPMethod m, const String& ruta) {
     const char* fecha = c["fecha"] | ""; String modo = c["modo"] | "";
     if (!fechaValida(fecha)) return enviarError(422, "Fecha inválida");
     if (modo == "auto") quitarManual(fecha);
-    else if (modo == "silencio" || modo == "suena") ponerManual(fecha, modo == "silencio" ? 1 : 2, String(c["motivo"] | "").substring(0, 40).c_str());
+    else if (modo == "silencio" || modo == "suena") { char mot[41]; copiar(mot, sizeof mot, c["motivo"] | ""); ponerManual(fecha, modo == "silencio" ? 1 : 2, mot); }
     else return enviarError(422, "Modo inválido");
     guardarManual(); logf("Calendario: %s -> %s", fecha, modo.c_str()); return enviarOk();
   }
   if (ruta == "/calendario/rango") {
-    int64_t d0, n; String motivo = String(c["motivo"] | ""); motivo.trim(); motivo = motivo.substring(0, 40);
+    int64_t d0, n; String motivo = String(c["motivo"] | ""); motivo.trim(); { char mot[41]; copiar(mot, sizeof mot, motivo.c_str()); motivo = mot; }
     if (!rangoFechas(c, d0, n)) return enviarError(422, "Revisá las fechas");
     if (n > 120) return enviarError(422, "Máximo 120 días seguidos");
     if (!motivo.length()) return enviarError(422, "Poné un nombre (por ejemplo, Vacaciones de invierno)");
@@ -162,7 +166,7 @@ void apiAccion(HTTPMethod m, const String& ruta) {
     logf(feriadoWeb ? "Feriado activado desde la página" : "Feriado desactivado desde la página"); return enviarOk();
   }
   if (ruta == "/hora") {
-    double ms = c["ahoraMs"] | 0.0; if (ms < 1.6e12) return enviarError(422, "Hora inválida");
+    double ms = c["ahoraMs"] | 0.0; if (!(ms >= 1.7e12 && ms <= 4.1e12)) return enviarError(422, "Hora inválida");          // de 2023 a 2099
     fijarHora((time_t)(ms / 1000), true); logf("Hora puesta a mano desde el celular"); return enviarOk();
   }
   if (ruta == "/wifi") {
@@ -213,31 +217,63 @@ void apiActualizacion(const String& ruta) {
   parar(); jobListo = false; jobPedido = J_INSTALAR; logf("Actualización desde GitHub"); enviarOk();
 }
 bool binInvalido = false; uint32_t binBytes = 0;
+bool subidaAutorizada = false;
 void subirBinFin() {
+  GuardiaE g;
+  if (!subidaAutorizada) { subidaAutorizada = false; binInvalido = false; upd.activo = false; return enviarError(401, "Falta el PIN"); }
   if (binInvalido) { binInvalido = false; upd.activo = false; return enviarError(422, "Ese archivo no es un firmware del timbre"); }
   if (Update.hasError() || !upd.activo) { upd.activo = false; return enviarError(500, "No se pudo instalar el archivo"); }
-  enviarOk(); copiar(upd.fase, sizeof upd.fase, "reiniciando"); upd.pct = 100; reiniciarEn = millis() + 1500; logf("Actualización por archivo lista: reiniciando");
+  enviarOk(); copiar(upd.fase, sizeof upd.fase, "reiniciando"); upd.pct = 100; seg.putString("otaVer", "archivo"); anotarParticion(); reiniciarEn = millis() + 1500; logf("Actualización por archivo lista: reiniciando");
 }
 void subirBinTrozo() {
   HTTPUpload& u = server.upload();
   if (u.status == UPLOAD_FILE_START) {
-    parar(); binInvalido = false; binBytes = 0; upd.activo = true; upd.pct = 0; copiar(upd.fase, sizeof upd.fase, "subiendo");
+    subidaAutorizada = autorizado(); binInvalido = !subidaAutorizada; binBytes = 0;
+    if (!subidaAutorizada) { logf("Subida de archivo rechazada: falta el PIN"); return; }
+    { GuardiaE g; parar(); upd.activo = true; upd.pct = 0; upd.desde = millis(); copiar(upd.fase, sizeof upd.fase, "subiendo"); }
     logf("Subiendo %s", u.filename.c_str());
     if (!u.filename.endsWith(".bin") || !Update.begin(UPDATE_SIZE_UNKNOWN)) { binInvalido = true; Update.abort(); }
   } else if (u.status == UPLOAD_FILE_WRITE && !binInvalido) {
-    esp_task_wdt_reset();
     if (binBytes == 0 && u.buf[0] != 0xE9) { binInvalido = true; Update.abort(); return; }          // todo firmware de ESP32 empieza con 0xE9
     if (Update.write(u.buf, u.currentSize) != u.currentSize) { binInvalido = true; Update.abort(); return; }
     binBytes += u.currentSize; int total = server.clientContentLength(); upd.pct = total > 0 ? min(95, (int)((uint64_t)binBytes * 100 / total)) : 50;
-    static uint32_t ultimo = 0; if (millis() - ultimo > 250) { ultimo = millis(); pantallaDibujar(); }
+    static uint32_t ultimo = 0; if (millis() - ultimo > 250) { ultimo = millis(); GuardiaE g; pantallaDibujar(); }
   } else if (u.status == UPLOAD_FILE_END && !binInvalido) {
-    copiar(upd.fase, sizeof upd.fase, "instalando"); upd.pct = 96; pantallaDibujar();
+    { GuardiaE g; copiar(upd.fase, sizeof upd.fase, "instalando"); upd.pct = 96; pantallaDibujar(); }
     if (!Update.end(true)) binInvalido = true;
-  } else if (u.status == UPLOAD_FILE_ABORTED) { Update.abort(); upd.activo = false; }
+  } else if (u.status == UPLOAD_FILE_ABORTED) { Update.abort(); GuardiaE g; upd.activo = false; }
+}
+
+/* ---------- PIN ---------- */
+// Se usa un encabezado propio (X-Token): una página de otro sitio no puede agregarlo sin permiso del servidor, así que no puede mandar órdenes.
+bool autorizado() { return igualConstante(server.header("X-Token"), tokenValido()); }
+void apiInfo() { JsonDocument d; d["version"] = VERSION; d["bloqueadoSeg"] = bloqueoSeg(); enviarJson(200, d); }
+void apiLogin() {
+  JsonDocument c; leerCuerpo(c);
+  if (uint32_t w = bloqueoSeg()) { JsonDocument d; d["error"] = "Demasiados intentos"; d["esperaSeg"] = w; return enviarJson(429, d); }
+  String pin = c["pin"] | "";
+  if (!pinValido(pin)) return enviarError(422, "El PIN son 4 números");
+  delay(250);                                                          // frena a quien prueba PIN a mano
+  if (igualConstante(pin, pinActual)) { pinFallos = 0; pinBloqueoHasta = 0; JsonDocument d; d["ok"] = true; d["token"] = tokenValido(); logf("Ingreso con PIN"); return enviarJson(200, d); }
+  if (pinFallos < 250) pinFallos++;
+  if (pinFallos >= 5) { uint32_t seg_ = 30; for (int i = 5; i < pinFallos && seg_ < 900; i++) seg_ *= 2; if (seg_ > 900) seg_ = 900; pinBloqueoHasta = millis() + seg_ * 1000UL; if (!pinBloqueoHasta) pinBloqueoHasta = 1; }
+  logf("PIN incorrecto (%d seguidos)", pinFallos);
+  JsonDocument d; d["error"] = "PIN incorrecto"; d["restantes"] = pinFallos >= 5 ? 0 : 5 - pinFallos; enviarJson(401, d);
+}
+void apiPin() {
+  JsonDocument c; leerCuerpo(c); String actual = c["actual"] | "", nuevo = c["nuevo"] | "";
+  if (!pinValido(nuevo) || !pinValido(actual)) return enviarError(422, "El PIN son 4 números");
+  if (!igualConstante(actual, pinActual)) return enviarError(401, "El PIN actual no es correcto");
+  pinActual = nuevo; secreto = aleatorioHex(32); seg.putString("pin", pinActual); seg.putString("sec", secreto);          // las llaves anteriores dejan de servir
+  JsonDocument d; d["ok"] = true; d["token"] = tokenValido(); logf("PIN cambiado"); enviarJson(200, d);
 }
 
 /* ---------- despacho ---------- */
 void apiDespachar(HTTPMethod m, const String& ruta) {
+  if (ruta == "/info" && m == HTTP_GET) return apiInfo();
+  if (ruta == "/login" && m == HTTP_POST) return apiLogin();
+  if (!autorizado()) return enviarError(401, "Falta el PIN");
+  if (ruta == "/pin" && m == HTTP_POST) return apiPin();
   if (ruta == "/estado" && m == HTTP_GET) return apiEstado();
   if (ruta == "/horarios" && m == HTTP_GET) return apiHorariosGet();
   if (ruta == "/horarios" && m == HTTP_PUT) return apiHorariosPut();
@@ -252,7 +288,7 @@ void apiDespachar(HTTPMethod m, const String& ruta) {
 }
 void manejarNoEncontrado() {
   String uri = server.uri(); HTTPMethod m = server.method();
-  if (uri.startsWith("/api/")) return apiDespachar(m, uri.substring(4));
+  if (uri.startsWith("/api/")) { GuardiaE g; return apiDespachar(m, uri.substring(4)); }
   // los celulares y la PC prueban si la Wi-Fi tiene internet pidiendo estas direcciones; si contestan lo que esperan, no cambian a los datos móviles
   if (uri == "/generate_204" || uri == "/gen_204") return server.send(204);
   if (uri == "/hotspot-detect.html" || uri == "/library/test/success.html") return server.send(200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
@@ -270,6 +306,7 @@ void manejarNoEncontrado() {
   server.send(404, "text/plain", "No existe");
 }
 void apiIniciar() {
+  static const char* cabeceras[] = {"X-Token"}; server.collectHeaders(cabeceras, 1);
   server.on("/api/actualizacion/archivo", HTTP_POST, subirBinFin, subirBinTrozo);
   server.onNotFound(manejarNoEncontrado);
   server.begin();

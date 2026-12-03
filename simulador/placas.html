@@ -27,6 +27,24 @@
   th { background: var(--papel); }
   .dato { font-weight: 700; font-size: 17px; }
   .nota { background: var(--amarillo); border: 2px solid var(--tinta); padding: 8px 12px; margin: 14px 0; }
+  @media screen {
+    /* ritmo vertical en serie de Fibonacci (8, 13, 21, 34 ≈ φ) y todo centrado sobre el mismo eje */
+    main { max-width: none; padding: 13px 21px; }
+    h1 { font-size: 21px; margin: 0 0 8px; text-align: center; }
+    .barra { margin: 8px 0; gap: 8px 21px; justify-content: center; }
+    button, label.opc { padding: 4px 13px; }
+    .vista { display: flex; flex-wrap: wrap; gap: 21px; justify-content: center; align-items: flex-start; margin-top: 13px; }
+    .vista .plano { padding: 8px; }
+    .vista svg { height: calc(100vh - 156px); width: auto; max-width: 100%; }
+    .plano-circuito { margin: 34px auto 0; width: min(100%, 1280px); }
+    .plano-circuito svg { width: 100%; height: auto; max-width: none; }
+    .vista .col { display: flex; flex-direction: column; gap: 21px; align-items: center; align-self: center; }
+    .vista .plano-abajo svg { height: auto; width: min(32vw, 470px); }
+    .vista .plano-led svg { height: auto; width: min(32vw, 480px); }
+    .nota, table, main > p, h2 { width: min(100%, 980px); margin-left: auto; margin-right: auto; }
+    .nota { margin-top: 34px; margin-bottom: 13px; }
+    h2 { margin-top: 34px; }
+  }
   @media print {
     @page { size: A4; margin: 5mm; }
     body { background: #fff; }
@@ -39,11 +57,10 @@
 </head>
 <body>
 <main>
-  <h1>Placas a escala real</h1>
-  <p>Todo en milímetros y a tamaño natural: <b>1 mm del dibujo = 1 mm de la pieza</b>. Para que el 1:1 sea exacto, imprimí la página (Ctrl+P, escala 100 %) y comprobá que la regla mida 10 cm. En pantalla el tamaño depende del zoom y del monitor.</p>
+  <h1>Placas a escala</h1>
 
   <div class="barra" role="group" aria-label="Acomodo">
-    <button id="b-vert" aria-pressed="true">Caja 200 × 150 × 80 parada</button>
+    <button id="b-vert" aria-pressed="true">Caja 197 × 150 × 50 parada</button>
     <button id="b-min" aria-pressed="false">Lo más chico posible</button>
     <button id="b-comp" aria-pressed="false">Compacto en caja de 200</button>
     <button id="b-aire" aria-pressed="false">Con aire en caja de 200</button>
@@ -55,16 +72,25 @@
     <label class="ajuste">Entre botones <input type="range" id="r-pas" min="36" max="60" value="42"><output id="o-pas"></output></label>
     <label class="ajuste">Fondo del botón <input type="range" id="r-pro" min="30" max="70" value="60"><output id="o-pro"></output></label>
   </div>
-  <p id="resumen" class="dato"></p>
-  <p id="detalle"></p>
+  <p id="resumen" hidden></p><p id="detalle" hidden></p>
 
-  <h2>Fondo de la caja (visto desde arriba, tapa abierta)</h2>
+  <div class="vista">
   <div class="plano"><svg id="fondo" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Placas dentro del fondo de la caja"></svg></div>
 
-  <h2>Tapa (vista desde adentro): pantalla y botones</h2>
-  <div class="plano"><svg id="tapa" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pantalla y botones en la tapa"></svg></div>
+  <div class="plano"><svg id="tapa" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tapa vista desde adentro: pantalla y botones"></svg></div>
+  <div class="col">
+  <div class="plano plano-abajo"><svg id="abajo" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Costado de abajo visto desde afuera: portafusible y tecla"></svg></div>
+  <div class="plano plano-led"><svg id="led" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Placa perforada de LED y buzzer con cuatro transistores"></svg></div>
+  </div>
+  </div>
 
-  <div class="nota">La tapa se ve <b>desde adentro</b>, como cuando la abrís y la apoyás al lado del fondo. Los botones y la pantalla van pegados a la tapa, así que en altura <b>se suman a las placas</b> que quedan debajo: botón 60 mm + placa 20 mm = 80 mm de profundidad interior como mínimo; en la caja parada de 80 mm (70 por dentro) eso no entra, por eso allí las placas van fuera de la zona de los botones. La profundidad de los botones hay que medirla al recibirlos. La tecla ON/OFF también entra unos 25 mm hacia adentro desde el costado de entrada de los cables.</div>
+  <div class="plano plano-circuito"><svg id="circuito" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Circuito de la placa: ESP32, relé, reloj, pantalla, transistores, resistencias y pines de los botones"></svg></div>
+
+  <div class="plano plano-circuito"><svg id="pcb" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Placa de circuito impreso con las pistas"></svg></div>
+
+  <div class="nota"><b>Criterio del acomodo</b> (IEC 60073, IEC 60204-1 e ISO 13850 para los colores y el paro de emergencia; ISO 9355 para pantallas y mandos): la pantalla arriba, a la altura de los ojos, y los mandos debajo; verde (Manual) y amarillo (Feriado, condición especial) arriba, uno al lado del otro, y el rojo de Emergencia solo, abajo y al medio, bien separado de los otros dos, para que no se confunda ni se toque sin querer (y hay que mantenerlo 3 segundos). Desde afuera: Manual a la izquierda y Feriado a la derecha. Los botones miden Ø32 y las separaciones siguen la proporción áurea (φ = 1,618): entre botones, horizontal = vertical × φ²; la ventana de la pantalla divide el espacio libre de arriba en φ. Esas distancias son criterio estético y de diseño, no un valor tomado de una norma. </div>
+
+  <div class="nota">La tapa se ve <b>desde adentro</b>, como cuando la abrís y la apoyás al lado del fondo. Los botones y la pantalla van pegados a la tapa, así que en altura <b>se suman a las placas</b> que quedan debajo. La caja tiene 50 mm de profundidad (unos 40 mm por dentro con paredes de 5 mm): el cuerpo de cada botón, desde la tapa, tiene que medir <b>37 mm o menos</b> para que quede 3 mm de aire. La profundidad de los botones hay que medirla al recibirlos. La tecla ON/OFF entra unos 25 mm hacia adentro desde el costado de abajo.</div>
 
   <h2>Piezas</h2>
   <table>
@@ -88,7 +114,7 @@ function el(padre, tag, attrs = {}, texto) {
 // ancho (w) y alto (h) en el plano, medidas en mm; alto3d = altura real de la pieza
 const P = {
   esp:   { nombre: 'ESP32 DevKit (38 pines)', w: 55, h: 28, alto3d: 15, color: '#2b6b58', donde: 'cerebro: relé, botones, LED, reloj y pantalla' },
-  rele:  { nombre: 'Módulo relé 1 canal',      w: 50, h: 26, alto3d: 19, color: '#1f5fa8', donde: 'reemplaza al pulsador de 12 V del timbre' },
+  rele:  { nombre: 'Módulo relé 1 canal',      w: 40, h: 17, alto3d: 17, color: '#1f5fa8', donde: 'reemplaza al pulsador de 12 V del timbre' },
   rtc:   { nombre: 'Reloj DS3231',             w: 38, h: 22, alto3d: 14, color: '#2b6b58', donde: 'hora con pila; la pila va por debajo' },
   led:   { nombre: 'Placa de LED (4 transistores)', w: 40, h: 30, alto3d: 12, color: '#b8893a', donde: 'maneja el LED de cada botón y el buzzer' },
   hlk:   { nombre: 'Fuente HLK-5M05 (220 V → 5 V)', w: 38, h: 23, alto3d: 18, color: '#2a2a2a', donde: 'zona de 220 V, al lado de la entrada' },
@@ -97,7 +123,8 @@ const P = {
   bz:    { nombre: 'Buzzer interno (Ø 12)',    w: 12, h: 12, alto3d: 9.5, color: '#16130f', donde: 'suena junto con el timbre' },
 };
 const PIEZAS_FONDO = ['esp', 'rele', 'rtc', 'led', 'hlk', 'fus', 'bz'];
-const PARED = 5, BOTON = 34;                         // pared de la caja y brida del botón arcade (el agujero es de 30)
+const PARED = 5, BOTON = 32;                         // pared de la caja y diámetro del botón arcade (agujero de 32)
+const PHI = (1 + Math.sqrt(5)) / 2;                  // proporción áurea
 
 /* ---------- acomodos fijos dentro de una caja de 200 × 200 ---------- */
 const o = [14, 93];
@@ -216,11 +243,11 @@ function pieza(g, k, X, Y, rot) {
   } else {
     el(gr, 'rect', { x, y, width: W, height: H, rx: 1.5, fill: p.color, stroke: '#16130f', 'stroke-width': .5 });
     if (k === 'esp') { el(gr, 'rect', { x: 2, y: 5, width: 20, height: 18, fill: '#b8b8b8', stroke: '#16130f', 'stroke-width': .3 }); el(gr, 'rect', { x: W - 1, y: 9, width: 3, height: 10, fill: '#cfcfcf', stroke: '#16130f', 'stroke-width': .3 }); }
-    if (k === 'rele') { el(gr, 'rect', { x: 3, y: 4, width: 19, height: 17, fill: '#2d6fc0', stroke: '#16130f', 'stroke-width': .3 }); [[2.5, 2.5], [W - 2.5, 2.5], [2.5, H - 2.5], [W - 2.5, H - 2.5]].forEach(([dx, dy]) => el(gr, 'circle', { cx: dx, cy: dy, r: 1.5, fill: '#fffaf0', stroke: '#16130f', 'stroke-width': .3 })); el(gr, 'rect', { x: W - 16, y: 3, width: 14, height: 8, fill: '#ffe14d', stroke: '#16130f', 'stroke-width': .3 }); }
+    if (k === 'rele') { el(gr, 'rect', { x: 1, y: 3, width: 4, height: H - 6, fill: '#f2f2ee', stroke: '#16130f', 'stroke-width': .3 }); el(gr, 'rect', { x: 7, y: 1.3, width: 19, height: H - 2.6, fill: '#2d6fc0', stroke: '#16130f', 'stroke-width': .3 }); el(gr, 'rect', { x: W - 11, y: 1.3, width: 10, height: H - 2.6, fill: '#1f5fa8', stroke: '#16130f', 'stroke-width': .3 }); [.2, .5, .8].forEach((f) => el(gr, 'circle', { cx: W - 6, cy: H * f, r: 1.5, fill: '#cfcfcf', stroke: '#16130f', 'stroke-width': .3 })); }
     if (k === 'rtc') el(gr, 'circle', { cx: 26, cy: 11, r: 8.5, fill: '#cfcfcf', stroke: '#16130f', 'stroke-width': .3 });
     if (k === 'oled') el(gr, 'rect', { x: 3.5, y: 4, width: 30, height: 15, fill: '#04060a', stroke: '#16130f', 'stroke-width': .3 });
     const t = { esp: 'ESP32', rele: 'Relé', rtc: 'DS3231', led: 'LED + buzzer', hlk: 'HLK-5M05', fus: 'fusible', oled: 'OLED' }[k];
-    const tx = k === 'esp' ? W * 0.62 : k === 'rtc' ? 9 : k === 'rele' ? W - 9 : W / 2;
+    const tx = k === 'esp' ? W * 0.62 : k === 'rtc' ? 9 : k === 'rele' ? 16 : W / 2;
     const ty = k === 'fus' ? H / 2 + 1.2 : H - 2.6;
     el(gr, 'text', { x: tx, y: ty, 'text-anchor': 'middle', 'font-size': 3.4, style: 'fill:#fffaf0;font-weight:700' }, t);
   }
@@ -229,6 +256,7 @@ function pieza(g, k, X, Y, rot) {
 
 function tamanoSvg(s, w, h) { s.setAttribute('viewBox', `-5 -5 ${w + 10} ${h + 10}`); s.setAttribute('width', (w + 10) + 'mm'); s.setAttribute('height', (h + 10) + 'mm'); s.style.maxWidth = 'none'; }
 
+const listaFondo = () => modo.sinFus ? PIEZAS_FONDO.filter((k) => k !== 'fus') : PIEZAS_FONDO;   // con portafusible de embutir no hay pieza de fusible adentro
 function dibujarFondo() {
   const s = $('fondo'); s.innerHTML = '';
   const [BW, BH] = modo.caja, extra = 42, arriba = modo.entrada === 'arriba';
@@ -254,10 +282,10 @@ function dibujarFondo() {
     el(s, 'text', { x: BW / 2, y: BH - PARED - 2, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, 'botones: ' + $('r-pro').value + ' mm de fondo, no pueden tener placas debajo');
   }
   const g = el(s, 'g');
-  if (modo.pos) PIEZAS_FONDO.forEach((k) => pieza(g, k, modo.pos[k][0], modo.pos[k][1], !!modo.pos[k][2]));
+  if (modo.pos) listaFondo().forEach((k) => pieza(g, k, modo.pos[k][0], modo.pos[k][1], !!modo.pos[k][2]));
   // cuadro que encierra las placas
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  if (modo.pos) PIEZAS_FONDO.forEach((k) => { const [x, y, r] = modo.pos[k], w = r ? P[k].h : P[k].w, h = r ? P[k].w : P[k].h; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); });
+  if (modo.pos) listaFondo().forEach((k) => { const [x, y, r] = modo.pos[k], w = r ? P[k].h : P[k].w, h = r ? P[k].w : P[k].h; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); });
   if (modo.zona && modo.pos) { x0 = Math.min(x0, modo.zona.x); y0 = Math.min(y0, modo.zona.y); x1 = Math.max(x1, modo.zona.x + modo.zona.w); y1 = Math.max(y1, modo.zona.y + modo.zona.h); }
   if (modo.pos) el(s, 'rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, fill: 'none', stroke: '#16130f', 'stroke-width': .5, 'stroke-dasharray': '1.5 1.5' });
   modo.ocupa = modo.pos ? [Math.round(x1 - x0 + 2), Math.round(y1 - y0 + 2)] : [0, 0];
@@ -267,10 +295,6 @@ function dibujarFondo() {
   const gl = (cx, txt) => { el(s, 'circle', { cx, cy: yb + off + sg * 12, r: 7.5, fill: '#fff', stroke: '#16130f', 'stroke-width': .6 }); el(s, 'text', { x: cx, y: arriba ? yb - 22 : yb + 24, 'text-anchor': 'middle', 'font-size': 3 }, txt); };
   const gx = Math.max(16, BW / 2 - 40 + (arriba ? 6 : 0));
   gl(gx, 'PG9 · 220 V'); gl(gx + 28, 'PG9 · timbre');
-  const ty0 = arriba ? yb - 24 : yb + 6;
-  el(s, 'rect', { x: gx + 50, y: ty0, width: 30, height: 22, rx: 2, fill: '#fff', stroke: '#16130f', 'stroke-width': .6 });
-  el(s, 'text', { x: gx + 65, y: ty0 + 13, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700' }, 'ON/OFF');
-  el(s, 'text', { x: gx + 65, y: arriba ? ty0 - 1.5 : ty0 + 27, 'text-anchor': 'middle', 'font-size': 3 }, '30 × 22');
   // regla de 100 mm
   const ry = arriba ? BH + 12 : BH + extra - 3;
   el(s, 'line', { x1: 0, y1: ry, x2: 100, y2: ry, stroke: '#16130f', 'stroke-width': .8 });
@@ -282,8 +306,409 @@ function dibujarFondo() {
   }
 }
 
+
+/* ---------- cotas de plano técnico (compartidas) ---------- */
+function hacerCotas(s) {
+  const K = '#d9381a', fino = { stroke: K, 'stroke-width': .22, fill: 'none' }, ref = { ...fino, 'stroke-dasharray': '1.2 1', 'stroke-opacity': .65 };
+  const flecha = (x, y, a) => el(s, 'path', { d: `M${x} ${y} l${-2.2 * Math.cos(a) + .8 * Math.sin(a)} ${-2.2 * Math.sin(a) - .8 * Math.cos(a)} l${-1.6 * Math.sin(a)} ${1.6 * Math.cos(a)} z`, fill: K });
+  // Todas las cotas van afuera del recuadro, como en un plano: líneas de referencia punteadas desde la pieza hasta la línea de cota.
+  // cH: entre x1 y x2, la línea de cota a la altura y; d = [desde dónde sale cada referencia]
+  const cH = (x1, x2, y, txt, d) => {
+    [[x1, d[0]], [x2, d[1]]].forEach(([x, y0]) => el(s, 'line', { x1: x, y1: y0, x2: x, y2: y + (y > y0 ? 1.5 : -1.5), ...ref }));
+    el(s, 'line', { x1, y1: y, x2, y2: y, ...fino }); flecha(x1, y, 0); flecha(x2, y, Math.PI);
+    el(s, 'text', { x: (x1 + x2) / 2, y: y - 1, 'text-anchor': 'middle', 'font-size': 3, style: 'fill:' + K + ';font-weight:700' }, txt);
+  };
+  const cV = (y1, y2, x, txt, d) => {
+    [[y1, d[0]], [y2, d[1]]].forEach(([y, x0]) => el(s, 'line', { x1: x0, y1: y, x2: x + (x > x0 ? 1.5 : -1.5), y2: y, ...ref }));
+    el(s, 'line', { x1: x, y1, x2: x, y2, ...fino }); flecha(x, y1, Math.PI / 2); flecha(x, y2, -Math.PI / 2);
+    el(s, 'text', { transform: `translate(${x - 1} ${(y1 + y2) / 2}) rotate(-90)`, 'text-anchor': 'middle', 'font-size': 3, style: 'fill:' + K + ';font-weight:700' }, txt);
+  };
+  return { cH, cV, K };
+}
+
+/* ---------- tapa de la caja parada: acomodo áureo con cotas ---------- */
+const fmt = (n) => (Math.round(n * 10) / 10).toString().replace('.', ',');
+function tapaVert(s) {
+  const [BW, BH] = modo.caja, { v, hg, wy, d } = modo.oro, R = BOTON / 2, cx0 = BW / 2, oy = modo.oledY;
+  s.setAttribute('viewBox', `-18 -38 ${BW + 54} ${BH + 82}`); s.setAttribute('width', (BW + 54) + 'mm'); s.setAttribute('height', (BH + 82) + 'mm'); s.style.maxWidth = 'none';
+  el(s, 'rect', { x: 0, y: 0, width: BW, height: BH, rx: 6, fill: '#efe8d8', stroke: '#16130f', 'stroke-width': 1 });
+  [[PARED + 4, PARED + 4], [BW - PARED - 4, PARED + 4], [PARED + 4, BH - PARED - 4], [BW - PARED - 4, BH - PARED - 4]].forEach(([x, y]) => el(s, 'circle', { cx: x, cy: y, r: 2.2, fill: '#fffaf0', stroke: '#16130f', 'stroke-width': .4 }));
+  el(s, 'rect', { x: cx0 - 17, y: wy, width: 34, height: 19, rx: 1, fill: '#0b0e14', stroke: '#d9381a', 'stroke-width': .6 });             // ventana: centrada sobre el vidrio de la pantalla
+  const COL = { Manual: ['#2b6b58', '#fffaf0'], Feriado: ['#ffe14d', '#16130f'], Emergencia: ['#d9381a', '#fffaf0'] };
+  const bt = modo.botones.map(([x, y, t]) => [BW - x, y, t]);                       // desde adentro todo se ve en espejo
+  bt.forEach(([cx, cy, t]) => {
+    el(s, 'circle', { cx, cy, r: R, fill: COL[t][0], stroke: '#16130f', 'stroke-width': .8 });
+    el(s, 'circle', { cx, cy, r: R - 3.5, fill: 'none', stroke: '#16130f', 'stroke-width': .3, 'stroke-opacity': .5 });
+    el(s, 'text', { x: cx, y: cy + 1.2, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700;fill:' + COL[t][1] }, t);
+  });
+  el(s, 'text', { x: cx0, y: BH + 36, 'text-anchor': 'middle', 'font-size': 3.4, style: 'fill:#16130f;opacity:.6' }, 'Vista desde adentro (en espejo): Manual queda a la derecha y Feriado a la izquierda');
+  if (!medidas) return;
+  const { cH, cV, K } = hacerCotas(s);
+  const ay2 = bt[0][1], fx = Math.min(bt[0][0], bt[1][0]), mx = Math.max(bt[0][0], bt[1][0]), ey = bt[2][1];   // fila de arriba: Feriado (izq.) y Manual (der.), vista desde adentro
+  const izq = fx - R, der = mx + R, top = ay2 - R, bajo = ey + R, wl = cx0 - 17, wr = cx0 + 17, pl = cx0 - 18.5, pr = cx0 + 18.5;
+  // arriba (de la más cercana a la más lejana): pantalla, botones, ancho total
+  cH(0, wl, -7, fmt(wl), [0, wy]); cH(wl, wr, -7, '34', [wy, wy]); cH(wr, BW, -7, fmt(BW - wr), [wy, 0]);   // lateral → ventana → lateral: las dos distancias son iguales
+  cH(0, izq, -23, fmt(izq), [0, top]); cH(izq, izq + BOTON, -23, 'Ø32', [top, top]); cH(izq + BOTON, der - BOTON, -23, fmt(hg) + ' (φ²)', [top, top]); cH(der - BOTON, der, -23, 'Ø32', [top, top]); cH(der, BW, -23, fmt(BW - der), [top, 0]);
+  cH(0, BW, -31, '150', [0, 0]);
+  // centros de los botones: desde los laterales y entre sí; y a la altura de cada fila
+  const yc = BH + 17; cH(0, fx, yc, fmt(fx), [BH, ay2]); cH(fx, cx0, yc, fmt(cx0 - fx), [ay2, ey]); cH(cx0, mx, yc, fmt(mx - cx0), [ey, ay2]); cH(mx, BW, yc, fmt(BW - mx), [ay2, BH]);
+  cV(0, ay2, BW + 9, fmt(ay2), [BW, mx]); cV(ay2, ey, BW + 9, fmt(ey - ay2), [mx, cx0]); cV(ey, BH, BW + 9, fmt(BH - ey), [cx0, BW]);
+  cV(ay2, BH, BW + 27, fmt(BH - ay2), [mx, BW]);                  // suma de las dos de arriba: del centro de la fila de arriba al borde de abajo
+  // abajo: Emergencia y las distancias entre centros
+  cH(0, cx0 - R, BH + 8, fmt(cx0 - R), [BH, bajo]); cH(cx0 - R, cx0 + R, BH + 8, 'Ø32', [bajo, bajo]); cH(cx0 + R, BW, BH + 8, fmt(cx0 - R), [bajo, BH]);
+  // izquierda, en cadena: borde → ventana → botones → borde
+  const X = -9, xv = wl, xb = izq, xe = cx0 - R;
+  cV(0, wy, X, fmt(wy) + ' (φ⁻¹)', [0, xv]); cV(wy, wy + 19, X, '19', [xv, xv]); cV(wy + 19, top, X, fmt(top - wy - 19) + ' (φ)', [xv, xb]);
+  cV(top, top + BOTON, X, 'Ø32', [xb, xb]); cV(top + BOTON, ey - R, X, fmt(v), [xb, xe]); cV(ey - R, bajo, X, 'Ø32', [xe, xe]); cV(bajo, BH, X, fmt(BH - bajo), [xe, 0]);
+  // derecha: alto de la placa de la pantalla y alto total
+  cV(0, BH, BW + 18, String(BH), [BW, BW]);
+  el(s, 'text', { x: cx0, y: BH + 28, 'text-anchor': 'middle', 'font-size': 3, style: 'fill:' + K + ';font-weight:700' }, 'entre centros: ' + fmt(modo.paso) + ' mm horizontal, ' + fmt(BOTON + v) + ' mm vertical · φ = 1,618');
+}
+
+/* ---------- costado de abajo, visto desde afuera: portafusible de embutir y tecla ---------- */
+function dibujarAbajo() {
+  const s = $('abajo'); s.innerHTML = '';
+  const BW = 150, H = 50, TW = 29, TH = 22, FD = 10, fx = 42, tx = 104, cy = H / 2;   // fusible a la izquierda y tecla a la derecha: el medio queda libre para el botón de emergencia (que ocupa 60 mm de fondo)
+  s.setAttribute('viewBox', `-18 -26 ${BW + 46} ${H + 48}`); s.setAttribute('width', (BW + 46) + 'mm'); s.setAttribute('height', (H + 48) + 'mm'); s.style.maxWidth = 'none';
+  el(s, 'rect', { x: 0, y: 0, width: BW, height: H, rx: 3, fill: '#efe8d8', stroke: '#16130f', 'stroke-width': 1 });
+  // portafusible de embutir: queda a la vista la tapita que se desenrosca
+  el(s, 'circle', { cx: fx, cy, r: FD / 2 + 1.6, fill: '#c9c2b2', stroke: '#16130f', 'stroke-width': .4 });
+  el(s, 'circle', { cx: fx, cy, r: FD / 2, fill: '#7a4a2a', stroke: '#16130f', 'stroke-width': .6 });
+  el(s, 'line', { x1: fx - FD / 2 + 1.2, y1: cy, x2: fx + FD / 2 - 1.2, y2: cy, stroke: '#16130f', 'stroke-width': .9 });
+  el(s, 'text', { x: fx, y: cy + TH / 2 + 8, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700' }, 'Fusible');
+  // tecla ON/OFF
+  el(s, 'rect', { x: tx, y: cy - TH / 2, width: TW, height: TH, rx: 2, fill: '#fff', stroke: '#16130f', 'stroke-width': .8 });
+  el(s, 'rect', { x: tx + 3, y: cy - TH / 2 + 3, width: TW - 6, height: TH - 6, rx: 1.5, fill: '#d9381a', stroke: '#16130f', 'stroke-width': .4 });
+  el(s, 'text', { x: tx + TW / 2, y: cy + 1.3, 'text-anchor': 'middle', 'font-size': 3.6, style: 'font-weight:700;fill:#fffaf0' }, 'I · O');
+  el(s, 'text', { x: tx + TW / 2, y: cy + TH / 2 + 8, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700' }, 'Tecla ON/OFF');
+  el(s, 'text', { x: BW / 2, y: H + 12, 'text-anchor': 'middle', 'font-size': 3.6, style: 'font-weight:700' }, 'Costado de abajo, visto desde afuera');
+  if (!medidas) return;
+  const { cH, cV } = hacerCotas(s), mi = cy - TH / 2, ma = cy + TH / 2, fi = cy - FD / 2, fa = cy + FD / 2;
+  cH(fx - FD / 2, fx + FD / 2, -7, 'Ø10', [fi, fi]); cH(tx, tx + TW, -7, '29', [mi, mi]);
+  cH(0, fx - FD / 2, -15, fmt(fx - FD / 2), [0, fi]); cH(fx - FD / 2, fx + FD / 2, -15, 'Ø10', [fi, fi]); cH(fx + FD / 2, tx, -15, fmt(tx - fx - FD / 2), [fi, mi]); cH(tx, tx + TW, -15, '29', [mi, mi]); cH(tx + TW, BW, -15, fmt(BW - tx - TW), [mi, 0]);
+  cH(0, BW, -23, '150', [0, 0]);
+  cV(0, mi, -9, fmt(mi), [tx, tx]); cV(mi, ma, -9, '22', [tx, tx]); cV(ma, H, -9, fmt(H - ma), [tx, 0]);
+  cV(0, fi, BW + 9, fmt(fi), [fx + FD / 2, BW]); cV(fi, fa, BW + 9, 'Ø10', [fx + FD / 2, fx + FD / 2]); cV(fa, H, BW + 9, fmt(H - fa), [fx + FD / 2, BW]);
+  cV(0, H, BW + 18, String(H), [BW, BW]);
+}
+
+/* ---------- placa perforada de LED + buzzer (40 × 30 mm, agujeros cada 2,54 mm): 4 transistores BC337 y 4 resistencias de 1 kΩ ---------- */
+// La placa se dibuja acostada: 30 mm de ancho y 40 de alto; las entradas del ESP32 a la izquierda y las salidas a la derecha.
+function dibujarLed() {
+  const s = $('led'); s.innerHTML = '';
+  s.setAttribute('viewBox', '-22 -14 84 68'); s.setAttribute('width', '84mm'); s.setAttribute('height', '68mm'); s.style.maxWidth = 'none';
+  const PAS = 2.54, X = (j) => 2.3 + PAS * j, Y = (i) => 2.22 + PAS * i;            // j = fila de agujeros (a lo ancho, 0 a 10), i = columna (a lo alto, 0 a 14)
+  el(s, 'rect', { x: 0, y: 0, width: 30, height: 40, rx: 1.5, fill: '#b8893a', stroke: '#16130f', 'stroke-width': .4 });
+  for (let i = 0; i < 15; i++) for (let j = 0; j < 11; j++) el(s, 'circle', { cx: X(j), cy: Y(i), r: .55, fill: '#fffaf0', stroke: '#7a5a1e', 'stroke-width': .15 });
+  const hilo = (x1, y1, x2, y2, c) => el(s, 'line', { x1, y1, x2, y2, stroke: c, 'stroke-width': .55, 'stroke-linecap': 'round' });
+  const AZ = '#1f5fa8', NA = '#d9381a', NE = '#16130f';
+  const pin = (x, y) => { el(s, 'rect', { x: x - 1.15, y: y - 1.15, width: 2.3, height: 2.3, fill: '#16130f' }); el(s, 'circle', { cx: x, cy: y, r: .45, fill: '#e6c34a' }); };
+  const txt = (x, y, t, anc) => el(s, 'text', { x, y, 'text-anchor': anc, 'font-size': 2.3, style: 'font-weight:700' }, t);
+  // 4 canales de 3 columnas (+1 de aire). Los canales 2 y 4 van espejados: los emisores quedan de a pares y se unen con un puente corto.
+  const canales = [
+    { c0: 0, esp: false, ent: 'D19 · Manual', sal: 'LED − Manual' },
+    { c0: 4, esp: true, ent: 'D18 · Emergencia', sal: 'LED − Emergencia' },
+    { c0: 8, esp: false, ent: 'D23 · Feriado', sal: 'LED − Feriado' },
+    { c0: 12, esp: true, ent: 'D27 · Buzzer', sal: 'Buzzer −' },
+  ];
+  canales.forEach((q, n) => {
+    const cC = q.esp ? q.c0 + 2 : q.c0, cB = q.c0 + 1, cE = q.esp ? q.c0 : q.c0 + 2;
+    q.cE = cE;
+    // entrada → resistencia de 1 kΩ → base
+    hilo(X(0), Y(cB), X(2), Y(cB), AZ);
+    hilo(X(2), Y(cB), X(6), Y(cB), '#9a8f78');
+    const rx = (X(2) + X(6)) / 2;
+    el(s, 'rect', { x: rx - 3.15, y: Y(cB) - 1.3, width: 6.3, height: 2.6, rx: 1.1, fill: '#e8cfa0', stroke: '#16130f', 'stroke-width': .25 });
+    [['#7a3b12', -2], ['#16130f', -.75], ['#d9381a', .5], ['#c9a227', 2]].forEach(([c, d]) => el(s, 'rect', { x: rx + d - .3, y: Y(cB) - 1.3, width: .6, height: 2.6, fill: c }));
+    hilo(X(6), Y(cB), X(7), Y(cB), AZ);
+    // colector → salida; emisor → GND
+    hilo(X(7), Y(cC), X(10), Y(cC), NA);
+    hilo(X(7), Y(cE), X(9), Y(cE), NE);
+    // transistor BC337 (cara plana hacia la derecha)
+    const xp = X(7), yt = Y(q.c0) - 1.9, yb = Y(q.c0 + 2) + 1.9;
+    el(s, 'path', { d: `M${xp + 1.7} ${yt} V${yb} H${xp - .1} A1.9 ${(yb - yt) / 2} 0 0 1 ${xp - .1} ${yt} Z`, fill: '#2a2a2a', stroke: '#16130f', 'stroke-width': .3 });
+    [[cC, 'C'], [cB, 'B'], [cE, 'E']].forEach(([c, t]) => { el(s, 'circle', { cx: xp, cy: Y(c), r: .7, fill: '#cfcfcf', stroke: '#16130f', 'stroke-width': .15 }); el(s, 'text', { x: xp + .95, y: Y(c) + .5, 'text-anchor': 'middle', 'font-size': 1.5, style: 'fill:#fffaf0;font-weight:700' }, t); });
+    pin(X(0), Y(cB)); pin(X(10), Y(cC));
+    txt(-1.8, Y(cB) + .8, q.ent, 'end'); txt(31.8, Y(cC) + .8, q.sal, 'start');
+    el(s, 'text', { x: rx, y: Y(cB) - 2, 'text-anchor': 'middle', 'font-size': 1.9, style: 'font-weight:700;opacity:.75' }, 'R' + (n + 1) + ' 1 kΩ');
+    el(s, 'text', { x: xp - 3.4, y: Y(q.c0 + 1) + .7, 'text-anchor': 'middle', 'font-size': 1.9, style: 'font-weight:700;opacity:.75' }, 'Q' + (n + 1));
+  });
+  // puentes de GND (emisores de a pares) y los dos pines de GND
+  [[canales[0].cE, canales[1].cE], [canales[2].cE, canales[3].cE]].forEach(([a, b]) => { hilo(X(9), Y(a), X(9), Y(b), NE); const m = (a + b) / 2; hilo(X(9), Y(m), X(10), Y(m), NE); pin(X(10), Y(m)); txt(31.8, Y(m) + .8, 'GND', 'start'); });
+  el(s, 'text', { x: 15, y: -9, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700' }, 'Placa de LED + buzzer');
+  if (!medidas) return;
+  const { cH, cV } = hacerCotas(s);
+  cH(0, 30, -3.5, '30', [0, 0]); cV(0, 40, 58, '40', [30, 30]);
+  el(s, 'text', { x: 15, y: 46, 'text-anchor': 'middle', 'font-size': 2.2, style: 'fill:#d9381a;font-weight:700' }, 'agujeros cada 2,54 mm (15 × 11)');
+  el(s, 'text', { x: 15, y: 50, 'text-anchor': 'middle', 'font-size': 2, style: 'opacity:.7' }, '4 × BC337 · 4 × 1 kΩ');
+}
+
+/* ---------- circuito de la placa que une todo (esquema) ---------- */
+function dibujarCircuito() {
+  const s = $('circuito'); s.innerHTML = '';
+  s.setAttribute('viewBox', '0 0 1260 710');
+  const K = '#16130f', C5 = '#d9381a', C3 = '#e08a1e', CSDA = '#1f5fa8', CSCL = '#7a3b9a', CIN = '#2b6b58', COUT = '#b8893a', CREL = '#1f5fa8';
+  const T = (x, y, t, o = {}) => el(s, 'text', { x, y, 'text-anchor': o.a || 'start', 'font-size': o.f || 12, style: `font-weight:${o.b ? 700 : 400};fill:${o.c || K}` }, t);
+  const L = (x1, y1, x2, y2, c = K, w = 1.6, dash) => el(s, 'line', { x1, y1, x2, y2, stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', ...(dash ? { 'stroke-dasharray': dash } : {}) });
+  const dot = (x, y, c = K) => el(s, 'circle', { cx: x, cy: y, r: 3, fill: c });
+  const pad = (x, y) => el(s, 'circle', { cx: x, cy: y, r: 5, fill: '#e6c34a', stroke: K, 'stroke-width': 1.2 });
+  const caja = (x, y, w, h, f = '#fff') => el(s, 'rect', { x, y, width: w, height: h, rx: 6, fill: f, stroke: K, 'stroke-width': 1.6 });
+  const gnd = (x, y) => { L(x, y, x, y + 8); L(x - 9, y + 8, x + 9, y + 8); L(x - 6, y + 12, x + 6, y + 12); L(x - 3, y + 16, x + 3, y + 16); };
+  const flag = (x, y, txt, c, izq) => { el(s, 'path', { d: izq ? `M${x} ${y} l8 -6 h${-0} v12 z` : `M${x} ${y} l8 -6 v12 z`, fill: c }); T(x + (izq ? -4 : 12), y + 4, txt, { b: 1, c, a: izq ? 'end' : 'start', f: 12 }); };
+  const res = (x, y, txt) => { L(x, y, x + 8, y); el(s, 'rect', { x: x + 8, y: y - 6, width: 36, height: 12, fill: '#e8cfa0', stroke: K, 'stroke-width': 1.2 }); L(x + 44, y, x + 52, y); T(x + 26, y - 10, txt, { a: 'middle', f: 11 }); };
+  T(630, 14, 'Circuito de la placa: todo soldado en una plaqueta perforada', { a: 'middle', b: 1, f: 14 });
+
+  // ----- fuente -----
+  caja(20, 20, 260, 110); T(30, 42, 'Fuente HLK-5M05', { b: 1, f: 13 });
+  T(30, 62, '220 V → tecla → fusible → fuente', { f: 11 }); T(30, 78, '(zona de 220 V, tapada)', { f: 11 });
+  pad(280, 50); pad(280, 100); T(272, 54, '+5V', { a: 'end', f: 11, c: C5, b: 1 }); T(272, 104, 'GND', { a: 'end', f: 11, b: 1 });
+  L(280, 50, 380, 50, C5); dot(330, 50, C5); L(330, 50, 330, 34, C5); flag(330, 34, '+5V', C5);
+  L(280, 100, 300, 100); gnd(300, 100);
+
+  // ----- ESP32 -----
+  caja(380, 20, 200, 480, '#eaf3ef'); T(390, 42, 'ESP32 NodeMCU-32S', { b: 1, f: 13 }); T(390, 490, '38 pines, USB abajo', { f: 10 });
+  const izqP = [[50, '5V'], [200, '3V3'], [225, 'D21  SDA'], [250, 'D22  SCL'], [275, 'GND']];
+  izqP.forEach(([y, t]) => { pad(380, y); T(390, y + 4, t, { f: 11 }); });
+  const derP = [[100, 'D26', 'RELÉ', CREL], [150, 'D32', 'MAN', CIN], [180, 'D33', 'EME', CIN], [210, 'D25', 'FER', CIN], [300, 'D19', 'ON-MAN', COUT], [340, 'D18', 'ON-EME', COUT], [380, 'D23', 'ON-FER', COUT], [420, 'D27', 'ON-BUZ', COUT]];
+  derP.forEach(([y, p, n, c]) => { pad(580, y); T(570, y + 4, p, { a: 'end', f: 11 }); L(580, y, 604, y, c); flag(604, y, n, c); });
+
+  // ----- reloj y pantalla (la pantalla va soldada a los pines del reloj) -----
+  caja(20, 170, 200, 125); T(30, 188, 'Reloj DS3231', { b: 1, f: 13 }); T(30, 204, 'con pila CR2032', { f: 10 });
+  caja(20, 320, 200, 125, '#f3f3f3'); T(30, 338, 'Pantalla OLED 1,3″', { b: 1, f: 13 }); T(30, 354, 'SH1106, soldada al reloj', { f: 10 });
+  const rtc = [[200, 'VCC', C3], [225, 'SDA', CSDA], [250, 'SCL', CSCL], [275, 'GND', K]];
+  rtc.forEach(([y, t, c], i) => {
+    pad(220, y); T(212, y + 4, t, { a: 'end', f: 11 }); L(220, y, 380, y, c);
+    const yo = 350 + i * 25, xv = 240 + i * 12; pad(220, yo); T(212, yo + 4, t, { a: 'end', f: 11 });
+    L(220, yo, xv, yo, c); L(xv, yo, xv, y, c); dot(xv, y, c);
+  });
+  gnd(330, 275); dot(330, 275);
+
+  // ----- relé -----
+  caja(20, 480, 240, 170); T(30, 500, 'Módulo relé 1 canal, 5 V', { b: 1, f: 13 });
+  [[530, 'IN', 'RELÉ', CREL], [560, 'VCC', '+5V', C5], [590, 'GND', null, K]].forEach(([y, t, n, c]) => {
+    pad(260, y); T(252, y + 4, t, { a: 'end', f: 11 });
+    if (n) { L(260, y, 284, y, c); flag(284, y, n, c); } else { L(260, y, 284, y); gnd(284, y); }
+  });
+  [[40, 'COM'], [75, 'NO'], [110, 'NC']].forEach(([dx, t]) => { el(s, 'circle', { cx: 20 + dx, cy: 625, r: 8, fill: '#cfcfcf', stroke: K, 'stroke-width': 1.4 }); T(20 + dx, 648, t, { a: 'middle', f: 10 }); });
+  T(30, 528, 'COM y NO van al', { f: 10 }); T(30, 541, 'pulsador del timbre', { f: 10 }); T(30, 554, '(contacto seco, 12 V)', { f: 10 });
+
+  // ----- cuatro transistores NPN BC337 con su resistencia de base de 1 kΩ -----
+  const canales = [['ON-MAN', 'Q1', 'LED Manual', COUT], ['ON-EME', 'Q2', 'LED Emergencia', COUT], ['ON-FER', 'Q3', 'LED Feriado', COUT], ['ON-BUZ', 'Q4', 'Buzzer', COUT]];
+  canales.forEach(([n, q, quien, c], i) => {
+    const cy = 100 + i * 150, cx = 850;
+    flag(676, cy, n, c); res(748, cy, '1 kΩ');     // entrada → resistencia de 1 kΩ → base
+    L(742, cy, 748, cy, c); L(800, cy, 822, cy, c);
+    // transistor
+    el(s, 'circle', { cx, cy, r: 24, fill: 'none', stroke: K, 'stroke-width': 1.2 });
+    L(cx - 8, cy - 14, cx - 8, cy + 14, K, 2.4); L(cx - 26, cy, cx - 8, cy);
+    L(cx - 8, cy - 6, cx + 8, cy - 18); L(cx + 8, cy - 18, cx + 8, cy - 24);
+    L(cx - 8, cy + 6, cx + 8, cy + 18); L(cx + 8, cy + 18, cx + 8, cy + 24);
+    el(s, 'path', { d: `M${cx + 8} ${cy + 18} l-8 -2 l2 -8 z`, fill: K, transform: `translate(${cx + 1} ${cy + 3}) rotate(0)` });
+    L(cx + 8, cy + 24, cx + 8, cy + 34); gnd(cx + 8, cy + 34);
+    T(cx + 32, cy + 4, q + ' BC337', { f: 11, b: 1 }); T(cx + 32, cy + 18, quien, { f: 10 });
+    if (i < 3) { L(cx + 8, cy - 24, cx + 8, cy - 34, c); L(cx + 8, cy - 34, 920, cy - 34, c); flag(920, cy - 34, 'LED−' + n.slice(3), c); }
+    else { L(cx + 8, cy - 24, cx + 8, cy - 40, c); el(s, 'circle', { cx: cx + 8, cy: cy - 56, r: 16, fill: '#fff', stroke: K, 'stroke-width': 1.4 }); T(cx + 8, cy - 51, '+', { a: 'middle', f: 15, b: 1 }); L(cx + 8, cy - 72, cx + 8, cy - 86, C5); flag(cx + 8, cy - 86, '+5V', C5); T(cx + 30, cy - 52, 'buzzer activo 5 V', { f: 10 }); }
+  });
+
+  // ----- pines para soldar los cables de los botones: 4 por botón -----
+  const botones = [['Botón Manual (verde)', 'MAN', 'LED−MAN', '#dbeadf'], ['Botón Emergencia (rojo)', 'EME', 'LED−EME', '#f7ddd6'], ['Botón Feriado (amarillo)', 'FER', 'LED−FER', '#fff3b0']];
+  botones.forEach(([tit, n, nl, fon], k) => {
+    const y = 40 + k * 215, x = 1000;
+    caja(x, y, 250, 190, fon); T(x + 10, y + 22, tit, { b: 1, f: 13 });
+    // contacto del botón: de la señal a GND
+    const y1 = y + 70; pad(x + 25, y1); T(x + 25, y1 - 12, n, { a: 'middle', f: 11, b: 1, c: CIN }); L(x + 25, y1, x + 60, y1, CIN);
+    L(x + 60, y1, x + 90, y1 - 14); dot(x + 100, y1); L(x + 100, y1, x + 140, y1, K); pad(x + 140, y1); T(x + 140, y1 - 12, 'GND', { a: 'middle', f: 11, b: 1 }); L(x + 140, y1 + 5, x + 140, y1 + 16); gnd(x + 140, y1 + 16);
+    T(x + 190, y1 + 4, 'contacto', { f: 10 });
+    // LED del botón: +5 V → 220 Ω → LED → transistor
+    const y2 = y + 150; pad(x + 25, y2); T(x + 25, y2 - 12, '+5V', { a: 'middle', f: 11, b: 1, c: C5 }); L(x + 25, y2, x + 50, y2, C5);
+    res(x + 50, y2, '220 Ω'); L(x + 102, y2, x + 128, y2);
+    el(s, 'path', { d: `M${x + 128} ${y2 - 9} v18 l16 -9 z`, fill: '#fff', stroke: K, 'stroke-width': 1.4 }); L(x + 144, y2 - 9, x + 144, y2 + 9); L(x + 144, y2, x + 170, y2);
+    pad(x + 170, y2); T(x + 170, y2 - 12, nl, { a: 'middle', f: 11, b: 1, c: COUT }); T(x + 190, y2 + 4, 'LED', { f: 10 });
+  });
+  T(1125, 690, '220 Ω: soldada en el cable del botón (el botón no la trae)', { a: 'middle', f: 10 });
+
+  // ----- referencias -----
+  T(20, 668, 'Los nombres iguales son el mismo cable (MAN, EME, FER, ON-MAN, LED−MAN…). El símbolo de tres rayas es GND.', { f: 11 });
+  T(20, 684, 'Los 12 pines de soldar de los botones (4 por botón) son lo único que sale de la placa hacia la tapa.', { f: 11 });
+  T(20, 700, 'Colores: rojo +5 V · naranja 3,3 V · negro GND · azul SDA y relé · violeta SCL · verde señal de botón · ocre LED y buzzer.', { f: 11 });
+}
+
+/* ---------- la placa para mandar a hacer (PCB de 2 capas): sockets del ESP32, 4 transistores, 4 resistencias y los pines para soldar ---------- */
+// Todo está en una grilla de 1,27 mm (50 mil): los agujeros quedan cada 2,54 mm. Las pistas las traza un ruteador sencillo (solo en ángulos de 90°)
+// y cada una respeta una separación de 0,2 mm con todo lo demás. El GND no tiene pistas: es un plano de cobre en la cara de abajo.
+const PCB_U = 1.27, PCB_W = 86, PCB_H = 53;
+function pcbDiseno() {
+  const W = PCB_W, H = PCB_H, pads = [];
+  const nombres = {
+    izq: ['3V3', 'EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'GND', 'D13', 'SD2', 'SD3', 'CMD', '5V'],
+    der: ['GND', 'D23', 'D22', 'TX', 'RX', 'D21', 'GND', 'D19', 'D18', 'D5', 'D17', 'D16', 'D4', 'D0', 'D2', 'D15', 'SD1', 'SD0', 'CLK'],
+  };
+  const red = { '3V3': '3V3', D32: 'S-MAN', D33: 'S-EME', D25: 'S-FER', D26: 'RELE', D27: 'ON-BUZ', GND: 'GND', '5V': '+5V', D19: 'ON-MAN', D18: 'ON-EME', D23: 'ON-FER', D22: 'SCL', D21: 'SDA' };
+  const XL = 26, XR = 46, J0 = 3;
+  ['izq', 'der'].forEach((lado) => nombres[lado].forEach((n, k) => pads.push({ i: lado === 'izq' ? XL : XR, j: J0 + 2 * k, net: red[n] || 'NC', lab: n, tipo: 'esp', usado: !!red[n] })));
+  const add = (i, j, net, lab, tipo, extra = {}) => pads.push({ i, j, net, lab, tipo, usado: true, ...extra });
+  // pines para soldar: tira del borde izquierdo (botones, buzzer y relé)
+  [[4, 'S', 'S-MAN'], [6, 'GND', 'GND'], [8, '+5V', '+5V'], [10, 'LED−', 'LED-MAN'], [14, 'S', 'S-EME'], [16, 'GND', 'GND'], [18, '+5V', '+5V'], [20, 'LED−', 'LED-EME'],
+   [24, 'S', 'S-FER'], [26, 'GND', 'GND'], [28, '+5V', '+5V'], [30, 'LED−', 'LED-FER'], [34, '+5V', '+5V'], [36, 'GND', 'GND']]
+    .forEach(([j, lab, net]) => add(7, j, net, lab, 'sold'));
+  // reloj DS3231 (sus 4 pines se sueldan a la placa; la pantalla va soldada al reloj), relé de 1 canal (3 pines) y buzzer de 12 mm (2 patas)
+  [[54, 'VCC', '3V3'], [56, 'SCL', 'SCL'], [58, 'SDA', 'SDA'], [60, 'GND', 'GND']].forEach(([i, lab, net]) => add(i, 8, net, lab, 'sold', { arriba: true }));
+  [[71, 'IN', 'RELE'], [73, 'VCC', '+5V'], [75, 'GND', 'GND']].forEach(([i, lab, net]) => add(i, 8, net, lab, 'sold', { arriba: true }));
+  add(10, 46, '+5V', '+', 'bz'); add(16, 46, 'LED-BUZ', '−', 'bz');
+  // cuatro canales: resistencia de 1 kΩ (A recibe la señal del ESP32, B va a la base) y transistor BC337 (C, B, E)
+  const sig = ['ON-MAN', 'ON-EME', 'ON-FER', 'ON-BUZ'], led = ['LED-MAN', 'LED-EME', 'LED-FER', 'LED-BUZ'], jr = [8, 17, 26, 35], jq = [12, 21, 30, 39];
+  const canales = [];
+  for (let k = 0; k < 4; k++) {
+    add(19, jr[k], sig[k], 'R' + (k + 1), 'r', { lado: 'A' }); add(11, jr[k], 'B' + k, '', 'r', { lado: 'B' });
+    add(11, jq[k], led[k], 'C', 'q'); add(13, jq[k], 'B' + k, 'B', 'q'); add(15, jq[k], 'GND', 'E', 'q');
+    canales.push({ k, jr: jr[k], jq: jq[k] });
+  }
+  const agujeros = [[3, 50], [83, 50], [83, 3], [43, 50]];
+  // ----- ocupación de la grilla (2 capas) -----
+  const occ = [new Array(W * H).fill(''), new Array(W * H).fill('')], id = (i, j) => j * W + i;
+  for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) if (i < 1 || j < 1 || i > W - 2 || j > H - 2) occ[0][id(i, j)] = occ[1][id(i, j)] = '#';
+  agujeros.forEach(([ai, aj]) => { for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) if (Math.hypot(i - ai, j - aj) * PCB_U < 3.4) occ[0][id(i, j)] = occ[1][id(i, j)] = '#'; });
+  for (let i = XL + 1; i < XR; i++) for (let j = 0; j < 10; j++) occ[0][id(i, j)] = occ[1][id(i, j)] = '#';       // sin cobre debajo de la antena del ESP32
+  for (let i = 48; i <= 83; i++) for (let j = 9; j <= 37; j++) if (i <= 66 || i >= 68) occ[0][id(i, j)] = occ[1][id(i, j)] = '#';     // debajo del reloj y del relé no pasan pistas (tienen soldaduras a la vista)
+  pads.forEach((p) => { occ[0][id(p.i, p.j)] = occ[1][id(p.i, p.j)] = p.net; });
+  // ----- ruteador -----
+  const orden = ['3V3', 'SCL', 'SDA', 'ON-FER', 'ON-MAN', 'ON-EME', 'ON-BUZ', 'B0', 'B1', 'B2', 'B3', 'LED-MAN', 'LED-EME', 'LED-FER', 'LED-BUZ', 'S-MAN', 'S-EME', 'S-FER', 'RELE', '+5V'];
+  const pistas = [], vias = [], fallas = [];
+  const libre = (l, i, j, n) => { if (i < 0 || j < 0 || i >= W || j >= H) return false; const o = occ[l][id(i, j)]; return o === '' || o === n; };
+  orden.forEach((net) => {
+    const ps = pads.filter((p) => p.net === net); if (ps.length < 2) return;
+    const arbol = new Set([ps[0]].flatMap((p) => [[0, p.i, p.j], [1, p.i, p.j]].map((c) => c.join(','))));
+    const resto = ps.slice(1);
+    while (resto.length) {
+      // el pad más cercano al árbol
+      resto.sort((a, b) => dist(a) - dist(b)); function dist(p) { let m = 1e9; arbol.forEach((c) => { const [, i, j] = c.split(',').map(Number); m = Math.min(m, Math.abs(i - p.i) + Math.abs(j - p.j)); }); return m; }
+      const meta = resto.shift();
+      // A* desde todo el árbol
+      const g = new Map(), prev = new Map(), abierto = [];
+      const push = (k, c, h) => { abierto.push([c + h, k]); abierto.sort((a, b) => a[0] - b[0]); };
+      arbol.forEach((k) => { g.set(k, 0); push(k, 0, 0); });
+      let fin = null;
+      while (abierto.length) {
+        const [, k] = abierto.shift(); const [l, i, j] = k.split(',').map(Number), c = g.get(k);
+        if (i === meta.i && j === meta.j) { fin = k; break; }
+        const vec = [[l, i + 1, j, 1], [l, i - 1, j, 1], [l, i, j + 1, 1], [l, i, j - 1, 1], [1 - l, i, j, 12]];
+        vec.forEach(([l2, i2, j2, costo]) => {
+          if (!libre(l2, i2, j2, net)) return;
+          if (l2 !== l && !libre(l, i2, j2, net)) return;
+          const k2 = [l2, i2, j2].join(','), c2 = c + costo + (l2 === 1 ? 0.05 : 0);
+          if (g.has(k2) && g.get(k2) <= c2) return;
+          g.set(k2, c2); prev.set(k2, k); push(k2, c2, Math.abs(i2 - meta.i) + Math.abs(j2 - meta.j));
+        });
+      }
+      if (!fin) { fallas.push(net + ' → ' + (meta.lab || meta.tipo) + ' (' + meta.i + ',' + meta.j + ')'); continue; }
+      let k = fin; const cam = [];
+      while (k && !arbol.has(k)) { cam.push(k); k = prev.get(k); }
+      cam.push(k); cam.reverse();
+      for (let t = 0; t < cam.length; t++) {
+        const [l, i, j] = cam[t].split(',').map(Number); arbol.add(cam[t]); occ[l][id(i, j)] = net;
+        if (t) { const [l0, i0, j0] = cam[t - 1].split(',').map(Number); if (l0 !== l) { vias.push([i, j]); occ[0][id(i, j)] = occ[1][id(i, j)] = net; arbol.add([1 - l, i, j].join(',')); } else pistas.push({ l, net, a: [i0, j0], b: [i, j] }); }
+      }
+      arbol.add([0, meta.i, meta.j].join(',')); arbol.add([1, meta.i, meta.j].join(','));
+    }
+  });
+  // ----- verificación: separación mínima entre cobre de distintas redes y continuidad de cada red -----
+  const P = (i, j) => [i * PCB_U, j * PCB_U], RT = 0.25, RP = 0.8, RV = 0.55, LIBRE = 0.2;
+  const dps = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+  const dss = (a, b, c, d) => Math.min(dps(a, c, d), dps(b, c, d), dps(c, a, b), dps(d, a, b));      // para segmentos de la grilla (sin cruces)
+  const viol = [];
+  const segs = pistas.map((q) => ({ l: q.l, net: q.net, a: P(...q.a), b: P(...q.b) }));
+  const redes = (n) => n; const cobre = pads.filter((p) => p.net !== 'GND' || true).map((p) => ({ net: p.net, c: P(p.i, p.j), r: RP })).concat(vias.map(([i, j]) => ({ net: pads.length && null, c: P(i, j), r: RV, via: [i, j] })));
+  vias.forEach((v, n) => { const q = pistas.find((t) => (t.a[0] === v[0] && t.a[1] === v[1]) || (t.b[0] === v[0] && t.b[1] === v[1])); cobre[pads.length + n].net = q ? q.net : '?'; });
+  segs.forEach((s1, n) => {
+    cobre.forEach((c) => { if (c.net === s1.net) return; if (dps(c.c, s1.a, s1.b) - RT - c.r < LIBRE - 1e-6) viol.push(`${s1.net} cerca de ${c.net}`); });
+    for (let m = n + 1; m < segs.length; m++) { const s2 = segs[m]; if (s2.net === s1.net || s2.l !== s1.l) continue; if (dss(s1.a, s1.b, s2.a, s2.b) - 2 * RT < LIBRE - 1e-6) viol.push(`${s1.net} cerca de ${s2.net} (capa ${s1.l})`); }
+  });
+  const padArr = pads.filter((p) => p.net !== 'GND' && p.net !== 'NC');
+  const pad2 = padArr.length; void pad2;
+  // continuidad
+  const padi = new Map(); pads.forEach((p, n) => padi.set(p.i + ',' + p.j, n));
+  const padre = new Map(); const raiz = (k) => { if (!padre.has(k)) padre.set(k, k); while (padre.get(k) !== k) { padre.set(k, padre.get(padre.get(k))); k = padre.get(k); } return k; };
+  const un = (a, b) => padre.set(raiz(a), raiz(b));
+  const nodo = (l, i, j) => padi.has(i + ',' + j) ? 'p' + padi.get(i + ',' + j) : l + ',' + i + ',' + j;
+  pistas.forEach((q) => un(nodo(q.l, ...q.a), nodo(q.l, ...q.b)));
+  vias.forEach(([i, j]) => un('0,' + i + ',' + j, '1,' + i + ',' + j));
+  const sinConexion = [];
+  [...new Set(pads.map((p) => p.net))].filter((n) => n !== 'GND' && n !== 'NC').forEach((n) => { const ps = pads.filter((p) => p.net === n); if (ps.length < 2) return; const r0 = raiz('p' + pads.indexOf(ps[0])); ps.slice(1).forEach((p) => { if (raiz('p' + pads.indexOf(p)) !== r0) sinConexion.push(n); }); });
+  return { pads, pistas, vias, fallas, agujeros, canales, XL, XR, J0, viol: [...new Set(viol)], sinConexion: [...new Set(sinConexion)] };
+}
+
+function dibujarPcb() {
+  const s = $('pcb'); s.innerHTML = '';
+  const D = pcbDiseno(), U = PCB_U, Wm = PCB_W * U, Hm = PCB_H * U, X = (i) => i * U, Y = (j) => j * U;
+  s.setAttribute('viewBox', `-12 -24 ${Wm + 30} ${Hm + 56}`);
+  const K = '#16130f', ROJO = '#d9381a', AZUL = '#1f5fa8';
+  const T = (x, y, t, f = 1.7, o = {}) => el(s, 'text', { x, y, 'text-anchor': o.a || 'middle', 'font-size': f, style: `font-weight:${o.b ? 700 : 400};fill:${o.c || K}`, ...(o.r ? { transform: `rotate(${o.r} ${x} ${y})` } : {}) }, t);
+  // placa y plano de GND (cara de abajo)
+  el(s, 'rect', { x: 0, y: 0, width: Wm, height: Hm, rx: 2.5, fill: '#e3edf8', stroke: K, 'stroke-width': .5 });
+  // pistas de abajo (azul) con un halo claro para que se note la separación con el plano de GND
+  const dibujaPistas = (capa, color) => {
+    D.pistas.filter((p) => p.l === capa).forEach((p) => { if (capa === 1) el(s, 'line', { x1: X(p.a[0]), y1: Y(p.a[1]), x2: X(p.b[0]), y2: Y(p.b[1]), stroke: '#fff', 'stroke-width': 1.3, 'stroke-linecap': 'round' }); });
+    D.pistas.filter((p) => p.l === capa).forEach((p) => el(s, 'line', { x1: X(p.a[0]), y1: Y(p.a[1]), x2: X(p.b[0]), y2: Y(p.b[1]), stroke: color, 'stroke-width': p.net === '+5V' ? .6 : .5, 'stroke-linecap': 'round', 'stroke-opacity': capa === 1 ? .9 : .95 }));
+  };
+  dibujaPistas(1, AZUL); dibujaPistas(0, ROJO);
+  // antena del ESP32: sin cobre
+  el(s, 'rect', { x: X(D.XL + 1), y: 0.3, width: (D.XR - D.XL - 2) * U, height: 10 * U, fill: 'url(#ray)', stroke: ROJO, 'stroke-width': .25, 'stroke-dasharray': '1 .8' });
+  T(X((D.XL + D.XR) / 2), 5, 'sin cobre', 1.5, { c: ROJO, b: 1 }); T(X((D.XL + D.XR) / 2), 7, '(antena)', 1.4, { c: ROJO });
+  const defs = el(s, 'defs'); const pat = el(defs, 'pattern', { id: 'ray', width: 2, height: 2, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }); el(pat, 'line', { x1: 0, y1: 0, x2: 0, y2: 2, stroke: ROJO, 'stroke-width': .3, 'stroke-opacity': .5 });
+  // módulo del ESP32 (serigrafía)
+  const mx = X((D.XL + D.XR) / 2), my0 = Y(D.J0) - 3.4;
+  el(s, 'rect', { x: mx - 14.15, y: my0, width: 28.3, height: 55, rx: 1.5, fill: 'none', stroke: K, 'stroke-width': .35, 'stroke-dasharray': '1.5 1' });
+  T(mx, my0 + 55 - 3, 'ESP32 NodeMCU-32S (USB abajo)', 1.5, { b: 1 });
+  // serigrafía de resistencias y transistores
+  D.canales.forEach((c) => {
+    const ry = Y(c.jr), qy = Y(c.jq);
+    el(s, 'rect', { x: X(15) - 3.15, y: ry - 1.4, width: 6.3, height: 2.8, rx: 1, fill: 'none', stroke: K, 'stroke-width': .3 });
+    T(X(15), ry - 2.4, 'R' + (c.k + 1) + ' 1k', 1.5);
+    el(s, 'path', { d: `M${X(10) - 0.4} ${qy + 1.9} H${X(16) + 0.4} V${qy - .4} A${(X(16) - X(10) + .8) / 2} 2 0 0 0 ${X(10) - .4} ${qy - .4} Z`, fill: 'none', stroke: K, 'stroke-width': .3 });
+    T(X(13), qy - 3.3, 'Q' + (c.k + 1) + ' BC337', 1.5);
+  });
+  // pads
+  D.pads.forEach((p) => {
+    const x = X(p.i), y = Y(p.j), gnd = p.net === 'GND';
+    el(s, 'circle', { cx: x, cy: y, r: .8, fill: p.usado ? '#e6c34a' : '#d9d2c0', stroke: K, 'stroke-width': .2 });
+    el(s, 'circle', { cx: x, cy: y, r: .35, fill: '#fff' });
+    if (p.tipo === 'esp' && p.usado) T(p.i === D.XL ? x + 1.4 : x - 1.4, y + .5, p.lab, 1.2, { a: p.i === D.XL ? 'start' : 'end' });
+    if (p.tipo === 'sold' && p.arriba) T(x, y - 1.6, p.lab, 1.3, { b: 1 }); else if (p.tipo === 'sold') T(x - 1.3, y + .55, p.lab, 1.5, { a: 'end', b: 1 });
+    if (p.tipo === 'bz') T(x, y + 2.4, p.lab, 1.6, { b: 1 });
+    if (p.tipo === 'q' && p.lab) T(x, y + 2.6, p.lab, 1.2);
+  });
+  D.vias.forEach(([i, j]) => { el(s, 'circle', { cx: X(i), cy: Y(j), r: .55, fill: '#9a9a9a', stroke: K, 'stroke-width': .15 }); el(s, 'circle', { cx: X(i), cy: Y(j), r: .2, fill: '#fff' }); });
+  D.agujeros.forEach(([i, j]) => { el(s, 'circle', { cx: X(i), cy: Y(j), r: 1.6, fill: '#fff', stroke: K, 'stroke-width': .3 }); });
+  // rótulos de los grupos del borde izquierdo
+  [[4, 10, 'MANUAL'], [14, 20, 'EMERGENCIA'], [24, 30, 'FERIADO'], [34, 36, '5 V']].forEach(([a, b, t]) => { const yc = (Y(a) + Y(b)) / 2; T(1.6, yc, t, 1.25, { b: 1, r: -90 }); el(s, 'rect', { x: X(7) - 2.2, y: Y(a) - 1.4, width: 4.4, height: Y(b) - Y(a) + 2.8, rx: 1, fill: 'none', stroke: K, 'stroke-width': .2, 'stroke-dasharray': '.8 .6' }); });
+  // reloj DS3231 (22 × 38 mm): los 4 pines van arriba, el cuerpo cuelga hacia abajo y la pantalla se suelda a sus pines
+  el(s, 'rect', { x: X(48), y: Y(7), width: 22, height: 38, rx: 1.2, fill: 'none', stroke: K, 'stroke-width': .35 });
+  el(s, 'circle', { cx: X(57), cy: Y(7) + 21, r: 10, fill: '#d6d6d6', fillOpacity: .5, stroke: K, 'stroke-width': .25 }); T(X(57), Y(7) + 21.5, 'CR2032', 1.5);
+  T(X(57), Y(7) + 33, 'Reloj DS3231', 1.8, { b: 1 }); T(X(57), Y(7) + 35.5, '(la pantalla se suelda a él)', 1.3);
+  // relé de 1 canal (17 × 40 mm): 3 pines arriba y la bornera COM / NO / NC abajo, para los cables del timbre
+  el(s, 'rect', { x: X(68), y: Y(7), width: 17, height: 40, rx: 1.2, fill: 'none', stroke: K, 'stroke-width': .35 });
+  el(s, 'rect', { x: X(68) + 2.5, y: Y(7) + 8, width: 12, height: 20, fill: '#2d6fc0', fillOpacity: .35, stroke: K, 'stroke-width': .25 });
+  T(X(68) + 8.5, Y(7) + 19, 'Relé', 1.8, { b: 1 }); T(X(68) + 8.5, Y(7) + 21.5, '1 canal 5 V', 1.3);
+  [[3, 'COM'], [8.5, 'NO'], [14, 'NC']].forEach(([dx, t]) => { el(s, 'circle', { cx: X(68) + dx, cy: Y(7) + 35, r: 1.4, fill: '#cfcfcf', stroke: K, 'stroke-width': .2 }); T(X(68) + dx, Y(7) + 38, t, 1.2); });
+  T(X(68) + 8.5, Y(7) + 41.5, 'al timbre', 1.3);
+  // buzzer activo de 12 mm
+  el(s, 'circle', { cx: X(13), cy: Y(46), r: 6, fill: 'none', stroke: K, 'stroke-width': .35 });
+  T(X(13), Y(46) + 4.6, 'Buzzer Ø12', 1.5, { b: 1 });
+  // cotas y leyenda
+  const { cH, cV } = hacerCotas(s);
+  cH(0, Wm, -6, fmt(Wm) + ' mm', [0, 0]); cV(0, Hm, Wm + 7, fmt(Hm) + ' mm', [Wm, Wm]);
+  cH(0, X(7), Hm + 6, fmt(X(7)), [Hm, Hm]);
+  cH(X(7), X(60), Hm + 13, fmt(X(60) - X(7)) + ' entre las dos tiras de pines', [Hm, Hm]);
+  const leyenda = [[ROJO, 'pistas de arriba'], [AZUL, 'pistas de abajo'], ['#cfdceb', 'plano de GND (abajo)']];
+  leyenda.forEach(([c, t], n) => { el(s, 'rect', { x: 2 + n * 26, y: Hm + 18.5, width: 4, height: 1.2, fill: c, stroke: K, 'stroke-width': .1 }); T(7.5 + n * 26, Hm + 19.6, t, 1.5, { a: 'start' }); });
+  T(Wm / 2, Hm + 24, 'Agujeros pasantes de 1,0 mm con anillo de 1,6 mm, pistas de 0,5 mm, separación mínima 0,2 mm, grilla de 1,27 mm (vista desde arriba).', 1.5);
+  T(Wm / 2, Hm + 27, D.fallas.length ? 'SIN RUTEAR: ' + D.fallas.join(' · ') : 'Todas las conexiones están trazadas (' + D.pistas.length + ' tramos, ' + D.vias.length + ' vías).', 1.5, { b: 1, c: D.fallas.length ? ROJO : '#2b6b58' });
+  window.__pcb = { fallas: D.fallas, tramos: D.pistas.length, vias: D.vias.length, viol: D.viol, sinConexion: D.sinConexion };
+}
+
 function dibujarTapa() {
   const s = $('tapa'); s.innerHTML = '';
+  if (modo.botones) return tapaVert(s);
   const [BW, BH] = modo.caja, fija = !modo.zona;
   tamanoSvg(s, BW, BH);
   el(s, 'rect', { x: 0, y: 0, width: BW, height: BH, rx: 6, fill: '#efe8d8', stroke: '#16130f', 'stroke-width': 1 });
@@ -293,16 +718,21 @@ function dibujarTapa() {
   const oy = vert ? modo.oledY : fija ? 36 : (BH - grupo) / 2, by = vert ? modo.botones[0][1] : fija ? 140 : oy + 36 + 6 + BOTON / 2;
   if (fija && !vert) el(s, 'text', { x: cx0, y: 22, 'text-anchor': 'middle', 'font-size': 9, style: 'font-weight:900' }, 'KYRO TIMBRE');
   const g = el(s, 'g'); pieza(g, 'oled', cx0 - 18.5, oy, false);
-  el(s, 'rect', { x: cx0 - 17, y: oy + 6.5, width: 34, height: 19, fill: 'none', stroke: '#d9381a', 'stroke-width': .6 });
-  (vert ? modo.botones : [[-1, 'Manual'], [0, 'Feriado'], [1, 'Emergencia']].map(([i, t]) => [cx0 + i * modo.paso, by, t])).forEach(([cx, cy, t]) => {
-    const i = t === 'Feriado' ? 0 : 1;
+  el(s, 'rect', { x: cx0 - 17, y: oy + 2, width: 34, height: 19, fill: 'none', stroke: '#d9381a', 'stroke-width': .6 });
+  // desde adentro todo se ve en espejo: lo que afuera está a la izquierda, acá queda a la derecha
+  const COL = { Manual: ['#2b6b58', '#fffaf0'], Feriado: ['#ffe14d', '#16130f'], Emergencia: ['#d9381a', '#fffaf0'] };
+  (vert ? modo.botones.map(([x, y, t]) => [BW - x, y, t]) : [[-1, 'Manual'], [0, 'Feriado'], [1, 'Emergencia']].map(([i, t]) => [cx0 - i * modo.paso, by, t])).forEach(([cx, cy, t]) => {
     el(s, 'circle', { cx, cy, r: BOTON / 2, fill: 'none', stroke: '#16130f', 'stroke-width': .4, 'stroke-dasharray': '1.5 1.5' });
-    el(s, 'circle', { cx, cy, r: 15, fill: i === 0 ? '#ffe14d' : '#fffaf0', stroke: '#16130f', 'stroke-width': .8 });
-    el(s, 'text', { x: cx, y: cy + 1.3, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700' }, t);
+    if (t === 'Emergencia') el(s, 'circle', { cx, cy, r: 20, fill: '#ffe14d', stroke: '#16130f', 'stroke-width': .6 });   // placa amarilla detrás (ISO 13850)
+    el(s, 'circle', { cx, cy, r: 15, fill: COL[t][0], stroke: '#16130f', 'stroke-width': .8 });
+    el(s, 'text', { x: cx, y: cy + 1.3, 'text-anchor': 'middle', 'font-size': 3.4, style: 'font-weight:700;fill:' + COL[t][1] }, t);
   });
+  if (vert) {
+    el(s, 'text', { x: BW / 2, y: (oy + 36 + modo.botones[0][1] - BOTON / 2) / 2, 'text-anchor': 'middle', 'font-size': 3.4, style: 'fill:#16130f;opacity:.55' }, 'Vista desde adentro (en espejo)');
+  }
   if (medidas) {
-    const sub = vert ? by + BOTON / 2 + 3.5 : fija ? 162 : by + BOTON / 2 + 4;
-    el(s, 'text', { x: cx0, y: sub, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, 'agujeros Ø 30 · ' + modo.paso + ' mm entre centros (brida ≈ 34)');
+    const sub = vert ? modo.botones[0][1] - BOTON / 2 - 3 : fija ? 162 : by + BOTON / 2 + 4;
+    el(s, 'text', { x: cx0, y: sub, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, 'agujeros Ø 32 · ' + modo.paso + ' mm entre centros');
     el(s, 'text', { x: cx0, y: oy + 36 + 3.5, 'text-anchor': 'middle', 'font-size': 3.2, style: 'fill:#d9381a;font-weight:700' }, 'ventana 34 × 19');
   }
 }
@@ -310,7 +740,7 @@ function dibujarTapa() {
 function tabla() {
   const filas = ['esp', 'rele', 'rtc', 'led', 'hlk', 'fus', 'oled', 'bz'];
   $('tabla').innerHTML = filas.map((k) => { const p = P[k]; return '<tr><td>' + p.nombre + '</td><td>' + p.w + ' × ' + p.h + ' mm</td><td>' + p.alto3d + ' mm</td><td>' + p.donde + '</td></tr>'; }).join('')
-    + '<tr><td>Botón arcade con LED (×3)</td><td>agujero Ø 30 mm</td><td>hasta 60 mm</td><td>en la tapa</td></tr>';
+    + '<tr><td>Botón arcade con LED (×3)</td><td>agujero Ø 32 mm</td><td>hasta 60 mm</td><td>en la tapa</td></tr>';
 }
 
 // profundidad: el botón (se apoya en la tapa) + la placa más alta que queda debajo + 3 mm de aire
@@ -323,7 +753,7 @@ function resumen() {
   if (modo.botones) {
     const dentro = modo.profundidad - 2 * PARED, nec = d.boton + 3, hay = !!modo.pos;
     $('resumen').textContent = hay ? `Caja de ${BW} × ${BH} × ${modo.profundidad} mm (ancho × largo × profundidad), parada: las placas entran.` : 'En esa caja las placas no entran con estos márgenes: bajá el aire, el margen o la separación entre botones.';
-    $('detalle').textContent = (hay ? `Las placas ocupan ${a[0]} × ${a[1]} mm, arriba, y los botones quedan abajo en triángulo. ` : '') + `Profundidad: por dentro hay ${dentro} mm y los botones piden ${nec} mm (${d.boton} + 3 de aire): ${dentro >= nec ? 'alcanza, con ' + (dentro - nec) + ' mm de sobra' : 'NO alcanza'}. Las placas no pueden ir debajo de los botones (${d.boton} + ${d.placa} = ${d.boton + d.placa} mm > ${dentro} mm), por eso van todas arriba, y la entrada de 220 V y la tecla ON/OFF van en el costado de arriba.`;
+    $('detalle').textContent = (hay ? `Las placas ocupan ${a[0]} × ${a[1]} mm, arriba, y los botones quedan abajo en triángulo (Emergencia sola, abajo). ` : '') + `Profundidad: por dentro hay ${dentro} mm y los botones piden ${nec} mm (${d.boton} + 3 de aire): ${dentro >= nec ? 'alcanza, con ' + (dentro - nec) + ' mm de sobra' : 'NO alcanza'}. Las placas no pueden ir debajo de los botones (${d.boton} + ${d.placa} = ${d.boton + d.placa} mm > ${dentro} mm), por eso van todas arriba, y la entrada de 220 V va en el costado de arriba.`;
     return;
   }
   const alto = `Profundidad: ${d.dentro} mm por dentro (botón ${d.boton} + placa más alta ${d.placa} + 3 de aire), ≈ ${d.fuera} mm por fuera.`;
@@ -340,24 +770,27 @@ function resumen() {
 let calculando = false, seleccion = 'vert';
 function elegir(nombre) {
   seleccion = nombre; $('b-vert').setAttribute('aria-pressed', nombre === 'vert'); $('b-min').setAttribute('aria-pressed', nombre === 'min'); $('b-comp').setAttribute('aria-pressed', nombre === 'comp'); $('b-aire').setAttribute('aria-pressed', nombre === 'aire');
-  $('ajustes').style.display = nombre === 'min' || nombre === 'vert' ? '' : 'none';
+  $('ajustes').style.display = nombre === 'min' || nombre === 'vert' ? '' : 'none'; $('r-pas').disabled = nombre === 'vert';
   if (nombre !== 'min' && nombre !== 'vert') { modo = nombre === 'comp' ? COMP : AIRE; todo(); return; }
   if (calculando) return;
   calculando = true; $('resumen').textContent = 'Calculando el mejor acomodo…';
   setTimeout(() => {
     const gap = +$('r-gap').value, mar = +$('r-mar').value, pas = +$('r-pas').value;
     if (nombre === 'vert') {
-      const BW = 150, BH = 200, by = BH - PARED - mar - BOTON / 2, ay = by - pas * 0.866;
+      const BW = 150, BH = 197, R = BOTON / 2, d = PARED + mar, v = R, hg = v * PHI * PHI, paso = BOTON + hg;   // separación vertical = radio; horizontal = vertical × φ²
+      const by = BH - d - R, ay = by - BOTON - v, wy = (ay - R - 19) / (1 + PHI);                      // la ventana divide el espacio libre en proporción áurea
+      $('r-pas').value = Math.round(paso); $('o-pas').textContent = Math.round(paso) + ' mm';
       const lim = { W: BW - 2 * PARED - 2 * mar, H: ay - BOTON / 2 - gap - (PARED + mar) };
-      const r = buscar(gap, mar, pas, lim);
-      modo = { nombre: 'Caja 200 × 150 × 80 parada', caja: [BW, BH], paso: pas, entrada: 'arriba', profundidad: 80, oledY: PARED + mar,
-        botones: [[BW / 2 - pas / 2, by, 'Manual'], [BW / 2 + pas / 2, by, 'Emergencia'], [BW / 2, ay, 'Feriado']],
+      // acomodo como en la foto: ESP32 parada con el reloj al lado, relé a la izquierda, fuente abajo a la derecha (cerca del costado de abajo)
+      const r = { pos: { esp: [44, 30, 1], rtc: [76, 30, 1], rele: [16, 138, 1], led: [104, 20, 1], bz: [110, 72], hlk: [96, 139, 0], fus: [0, 0, 0] }, zona: { x: 93, y: 137, w: 44, h: 27 } };
+      modo = { sinFus: true, nombre: 'Caja 197 × 150 × 50 parada', caja: [BW, BH], paso, entrada: 'arriba', profundidad: 50, oledY: wy - 2, oro: { v, hg, wy, d },
+        botones: [[BW / 2 - paso / 2, ay, 'Manual'], [BW / 2 + paso / 2, ay, 'Feriado'], [BW / 2, by, 'Emergencia']],   // vista desde afuera
         pos: r && r.pos, zona: r && r.zona };
     } else modo = buscar(gap, mar, pas);
     calculando = false; todo();
   }, 30);
 }
-function todo() { dibujarFondo(); dibujarTapa(); resumen(); }
+function todo() { dibujarFondo(); dibujarTapa(); dibujarAbajo(); dibujarLed(); dibujarCircuito(); dibujarPcb(); resumen(); }
 $('b-vert').onclick = () => elegir('vert');
 $('b-min').onclick = () => elegir('min');
 $('b-comp').onclick = () => elegir('comp');

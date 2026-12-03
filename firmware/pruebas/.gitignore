@@ -1,0 +1,5 @@
+firmware_logica.inc
+*.exe
+*.obj
+*.pdb
+*.ilk

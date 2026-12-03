@@ -33,21 +33,35 @@ function respuesta(status, data) {
   throw err;
 }
 
+// Sesión: el token que devuelve /api/login se guarda y viaja en el header X-Token en toda llamada (menos /info y /login).
+// Si alguna llamada da 401 (cambiaron el PIN, por ejemplo), se borra el token y se vuelve a la pantalla de PIN.
+const CLAVE_TOKEN = 'kyro-token';
+let token = '';
+try { token = localStorage.getItem(CLAVE_TOKEN) || ''; } catch (e) { /* sin almacenamiento */ }
+function guardarToken(t) { token = t || ''; try { if (t) localStorage.setItem(CLAVE_TOKEN, t); else localStorage.removeItem(CLAVE_TOKEN); } catch (e) { /* nada */ } }
+const esPublica = (ruta) => ruta === '/info' || ruta === '/login';
+let alCaerSesion = () => {};
+
 function llamar(metodo, ruta, cuerpo) {
+  const publica = esPublica(ruta);
+  const revisar = (r) => { if (r.status === 401 && !publica && !(ruta === '/pin' && r.data && r.data.error !== 'Falta el PIN')) { guardarToken(''); alCaerSesion(); const e = new Error('Falta el PIN'); e.status = 401; e.cancelado = true; throw e; } return respuesta(r.status, r.data); };
   if (SIM) {
     return new Promise((ok) => {
       const id = ++rpcId;
       rpcPend.set(id, ok);
-      parent.postMessage({ kind: 'api', id, metodo, ruta, cuerpo }, '*');
-    }).then((r) => respuesta(r.status, r.data));
+      parent.postMessage({ kind: 'api', id, metodo, ruta, cuerpo, token: publica ? '' : token }, '*');
+    }).then(revisar);
   }
+  const headers = {};
+  if (cuerpo) headers['Content-Type'] = 'application/json';
+  if (!publica && token) headers['X-Token'] = token;
   return fetch('/api' + ruta, {
     method: metodo,
-    headers: cuerpo ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
     credentials: 'same-origin',
   }).then(
-    async (r) => respuesta(r.status, await r.json().catch(() => ({}))),
+    async (r) => revisar({ status: r.status, data: await r.json().catch(() => ({})) }),
     () => { const e = new Error('Sin conexión con el timbre. Revisá la Wi-Fi.'); e.sinConexion = true; throw e; },
   );
 }
@@ -446,9 +460,11 @@ function renderAjustes() {
   if (!ajustes) return;
   $('#aj-dur').value = String(ajustes.duracionSeg);
   $('#aj-emerg').value = String(ajustes.emergenciaSeg);
+  $('#aj-auto').checked = ajustes.autoActualizar !== false;
 }
 $('#aj-dur').addEventListener('change', (ev) => { ajustes.duracionSeg = Number(ev.target.value); guardarAjustes(); });
 $('#aj-emerg').addEventListener('change', (ev) => { ajustes.emergenciaSeg = Number(ev.target.value); guardarAjustes(); });
+$('#aj-auto').addEventListener('change', (ev) => { ajustes.autoActualizar = ev.target.checked; guardarAjustes(); });
 
 function guardarAjustes() {
   clearTimeout(tAjustes);
@@ -569,12 +585,14 @@ function subirBin(f) {
     const x = new XMLHttpRequest();
     x.open('POST', '/api/actualizacion/archivo');
     x.withCredentials = true;
+    x.setRequestHeader('X-Token', token);
     x.upload.onprogress = (e) => {
       if (!e.lengthComputable) return;
       $('#upd-prog').hidden = false; $('#upd-barra').style.width = Math.round((e.loaded / e.total) * 100) + '%'; $('#upd-fase').textContent = 'Subiendo…';
     };
     x.onload = () => {
       let d = {}; try { d = JSON.parse(x.responseText); } catch (_) { /* sin cuerpo */ }
+      if (x.status === 401) { guardarToken(''); alCaerSesion(); }
       if (x.status >= 200 && x.status < 300) ok(); else { const e = new Error(d.error || 'No se pudo subir'); e.status = x.status; no(e); }
     };
     x.onerror = () => no(new Error('Se cortó la conexión mientras subía'));
@@ -806,6 +824,15 @@ function neoSelect(sel) {
 
 /* ---------- ciclo ---------- */
 const sondearYa = () => sondear();
+// Al abrir la página (por ejemplo con el QR de la pantalla), si el timbre no tiene hora, o la tiene corrida y no la sacó de internet, toma la hora del celular sola.
+let horaAuto = -1e9;
+function autoHora(e) {
+  if (!e || performance.now() - horaAuto < 60000) return;
+  const corrida = e.horaOk && e.ahoraMs != null && !e.horaInternet && Math.abs(Date.now() - e.ahoraMs) > 60000;
+  if (e.horaOk && !corrida) return;
+  horaAuto = performance.now();
+  llamar('POST', '/hora', { ahoraMs: Date.now() }).then(() => { toast('Hora puesta con la de este celular'); sondearYa(); }).catch(() => {});
+}
 let timer = 0;
 async function sondear() {
   clearTimeout(timer);
@@ -813,19 +840,127 @@ async function sondear() {
     estado = await llamar('GET', '/estado');
     fallos = 0;
     $('#offline').hidden = true;
-    renderInicio(); renderAjustesEstado();
+    renderInicio(); renderAjustesEstado(); renderDiag(); autoHora(estado);
   } catch (e) {
+    if (!token) return;
     if (++fallos >= 3) { $('#offline').hidden = false; mostrarSinConexion(); }
   }
   timer = setTimeout(sondear, SIM ? 400 : 1000);
 }
 
-(async function iniciar() {
+/* ---------- AJUSTES: seguridad, bitácora y diagnóstico ---------- */
+const dosCifras = (n) => p2(n);
+function tiempoLargo(seg) {
+  if (seg < 60) return seg + ' s';
+  const m = Math.floor(seg / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ${dosCifras(m % 60)} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+function renderDiag() {
+  const e = estado, d = e && e.diag;
+  if (!e) return;
+  $('#dg-version').textContent = e.version;
+  if (!d) return;
+  $('#dg-uptime').textContent = tiempoLargo(d.uptimeSeg);
+  $('#dg-reinicios').textContent = d.reinicios;
+  $('#dg-ultimo').textContent = d.ultimoReinicio;
+  $('#dg-mem').textContent = Math.round(d.heapLibre / 1024) + ' KB';
+  $('#dg-senal').textContent = e.wifi.modo === 'red' && d.rssi ? `${nivelSenal(d.rssi).replace('Señal ', '')} (${d.rssi} dBm)` : 'Sin red';
+}
+
+$('#btn-salir').addEventListener('click', () => { guardarToken(''); alCaerSesion(); });
+
+$('#btn-pin').addEventListener('click', () => {
+  $('#pn-actual').value = ''; $('#pn-nuevo').value = ''; $('#pn-error').textContent = '';
+  $('#dlg-pin').showModal(); $('#pn-actual').focus();
+});
+$$('#dlg-pin input').forEach((i) => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 4); }));
+$('#dlg-pin form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const actual = $('#pn-actual').value, nuevo = $('#pn-nuevo').value;
+  if (!/^\d{4}$/.test(actual) || !/^\d{4}$/.test(nuevo)) { $('#pn-error').textContent = 'El PIN son 4 números.'; return; }
+  try {
+    const r = await llamar('POST', '/pin', { actual, nuevo });
+    guardarToken(r.token);
+    $('#dlg-pin').close(); toast('PIN cambiado');
+  } catch (e) { if (!e.cancelado) $('#pn-error').textContent = e.message; }
+});
+
+$('#btn-diag').addEventListener('click', () => { renderDiag(); $('#dlg-diag').showModal(); });
+
+/* ---------- pantalla de PIN ---------- */
+let pinTxt = '', pinOcupado = false, pinTimer = 0, pinHasta = 0;
+const pinMsg = (t) => { $('#pin-msg').textContent = t; };
+function pintarPin() {
+  $$('#pin-puntos i').forEach((p, i) => p.classList.toggle('lleno', i < pinTxt.length));
+  $('#pin-puntos').setAttribute('aria-label', `${pinTxt.length} de 4 dígitos`);
+}
+function bloquearPin(seg) {
+  clearInterval(pinTimer);
+  pinHasta = performance.now() + seg * 1000;
+  $$('#pin-teclado button').forEach((b) => { b.disabled = true; });
+  const tic = () => {
+    const f = Math.ceil((pinHasta - performance.now()) / 1000);
+    if (f <= 0) { clearInterval(pinTimer); pinTimer = 0; $$('#pin-teclado button').forEach((b) => { b.disabled = false; }); pinMsg(''); return; }
+    pinMsg(`Demasiados intentos. Esperá ${f} s`);
+  };
+  tic(); if (performance.now() < pinHasta) pinTimer = setInterval(tic, 250);
+}
+async function pinTecla(k) {
+  if (pinOcupado || pinTimer) return;
+  if (k === 'borrar') { pinTxt = pinTxt.slice(0, -1); pintarPin(); return; }
+  if (pinTxt.length >= 4) return;
+  pinTxt += k; pintarPin(); pinMsg('');
+  if (pinTxt.length < 4) return;
+  pinOcupado = true;
+  try {
+    const r = await llamar('POST', '/login', { pin: pinTxt });
+    guardarToken(r.token); pinTxt = ''; pintarPin(); $('#pin').hidden = true; entrar();
+  } catch (e) {
+    const caja = $('.pin-caja'); pinTxt = ''; pintarPin();
+    if (e.status === 401 || e.status === 429) {
+      const d = e.data || {};
+      if (e.status === 429) bloquearPin(d.esperaSeg || 30);
+      else if (d.restantes > 0) pinMsg(`PIN incorrecto. Te quedan ${d.restantes} intento${d.restantes === 1 ? '' : 's'}`);
+      else { pinMsg('PIN incorrecto'); infoPin(); }
+      caja.classList.remove('sacude'); void caja.offsetWidth; caja.classList.add('sacude');
+      if (navigator.vibrate) navigator.vibrate(120);
+    } else pinMsg(e.message || 'No se pudo comprobar el PIN');
+  }
+  pinOcupado = false;
+}
+$('#pin-teclado').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) pinTecla(b.dataset.k); });
+addEventListener('keydown', (ev) => {
+  if ($('#pin').hidden || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (/^\d$/.test(ev.key)) { ev.preventDefault(); pinTecla(ev.key); } else if (ev.key === 'Backspace') { ev.preventDefault(); pinTecla('borrar'); }
+});
+// consulta /info (pública) para saber si el login está bloqueado
+async function infoPin() {
+  try { const i = await llamar('GET', '/info'); if (i.bloqueadoSeg > 0) bloquearPin(i.bloqueadoSeg); } catch (e) { pinMsg('Sin conexión con el timbre. Revisá la Wi-Fi.'); }
+}
+function pedirPin() {
+  clearTimeout(timer); timer = 0; estado = null;
+  $$('dialog[open]').forEach((d) => d.close());
+  $('#app').hidden = true; $('#pin').hidden = false;
+  pinTxt = ''; pintarPin(); pinMsg(''); fallos = 0;
+  infoPin();
+  const b = $('#pin-teclado button[data-k="5"]'); if (b && !b.disabled) b.focus({ preventScroll: true });
+}
+alCaerSesion = pedirPin;
+
+async function entrar() {
+  $('#app').hidden = false;
+  try { await Promise.all([cargarAjustes(), cargarHorarios()]); } catch (e) { /* se reintenta con el sondeo */ }
+  if (token) sondear();
+}
+
+(function iniciar() {
   $$('select').forEach(neoSelect);
   renderDiasVista();
   const hoy = (new Date().getDay() + 6) % 7;
   diaVista = hoy;
   mostrar(['inicio', 'horarios', 'calendario', 'ajustes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio');
-  try { await Promise.all([cargarAjustes(), cargarHorarios()]); } catch (e) { /* se reintenta con el sondeo */ }
-  sondear();
+  if (token) entrar(); else pedirPin();
 })();

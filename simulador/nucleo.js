@@ -13,16 +13,17 @@
 
   const nuevo = () => ({
     horarios: root.PLANTILLAS.armar('manana'),
-    ajustes: { duracionSeg: 8, emergenciaSeg: 30 },
+    ajustes: { duracionSeg: 8, emergenciaSeg: 30, autoActualizar: true },
     ssid: 'Colegio-Docentes', feriadoWeb: false, feriadoWebDia: null,
     calendario: { nac: true, manual: {} },
+    pin: '1234',
   });
 
   let S = nuevo();
   try { const g = root.localStorage && root.localStorage.getItem(KEY); if (g) S = Object.assign(nuevo(), JSON.parse(g)); } catch (e) { /* sin almacenamiento */ }
   const guardar = () => { try { root.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* nada */ } };
   // si lo guardado es de una versión vieja (toques corto / normal / largo), se pasa al modelo nuevo: un solo sonido continuo
-  S.ajustes = { duracionSeg: Number(S.ajustes && S.ajustes.duracionSeg) || 8, emergenciaSeg: Number(S.ajustes && S.ajustes.emergenciaSeg) || 30 };
+  S.ajustes = { duracionSeg: Number(S.ajustes && S.ajustes.duracionSeg) || 8, emergenciaSeg: Number(S.ajustes && S.ajustes.emergenciaSeg) || 30, autoActualizar: !(S.ajustes && S.ajustes.autoActualizar === false) };
   S.horarios.forEach((e) => { delete e.patron; });
 
   /* ---- hardware virtual ---- */
@@ -108,7 +109,6 @@
 
   function disparar(e) {
     const txt = `${e.hora} ${e.etiqueta}`;
-    if (upd) return log(`No suena ${txt}: se está actualizando`);
     if (silencio()) return log(`No suena ${txt}: ` + (S.feriadoWeb ? 'feriado de hoy (botón o página)' : `feriado (${feriadoHoy().motivo})`));
     if (actual) return log(`No suena ${txt}: ya estaba sonando`);
     iniciar('timbre', e.etiqueta, [{ on: true, ms: S.ajustes.duracionSeg * 1000 }]);          // un solo sonido continuo
@@ -169,16 +169,61 @@
   }
   setInterval(tick, 50);
 
+  /* ---- diagnóstico (valores verosímiles) ---- */
+  const KEY_REI = 'kyro-timbre-sim-reinicios';
+  let reinicios = 1, ultimoReinicio = 'Encendido', t0Arranque = performance.now();
+  try { reinicios = (Number(root.localStorage.getItem(KEY_REI)) || 0) + 1; root.localStorage.setItem(KEY_REI, String(reinicios)); } catch (e) { /* nada */ }
+  function diag() {
+    const s = performance.now() / 1000;
+    const heapLibre = Math.round(138000 + 9000 * Math.sin(s / 7) + 3000 * Math.sin(s * 1.7));
+    return {
+      uptimeSeg: Math.floor((performance.now() - t0Arranque) / 1000), reinicios, ultimoReinicio,
+      heapLibre, heapMinimo: 90000 - (reinicios % 5) * 500, heapBloque: Math.round(heapLibre * 0.36),
+      rssi: hw.wifiOn ? Math.round(-52 + 4 * Math.sin(s / 11)) : 0,
+    };
+  }
+
+  /* ---- PIN y sesiones ---- */
+  // Token = hex de 32 caracteres derivado del PIN con un hash simple + sal (en el aparato real es otro, pero la página no lo distingue).
+  function tokenDe(pin) {
+    let out = '';
+    for (let k = 0; k < 4; k++) {
+      let h = 0x811c9dc5 ^ (k * 0x9e3779b1);
+      const t = 'kyro-sim-sal-' + k + ':' + pin;
+      for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+      out += h.toString(16).padStart(8, '0');
+    }
+    return out;
+  }
+  const MAX_INTENTOS = 5;
+  let fallos = 0, bloqueoHasta = 0, bloqueoSeg = 30;
+  const bloqueadoSeg = () => Math.max(0, Math.ceil((bloqueoHasta - performance.now()) / 1000));
+  function login(pin) {
+    if (!/^\d{4}$/.test(String(pin))) return R(422, { error: 'El PIN son 4 números' });
+    if (bloqueadoSeg() > 0) return R(429, { error: 'Demasiados intentos', esperaSeg: bloqueadoSeg() });
+    if (String(pin) === S.pin) { fallos = 0; log('Ingreso con PIN'); return R(200, { ok: true, token: tokenDe(S.pin) }); }
+    fallos++;
+    if (fallos >= MAX_INTENTOS) {
+      bloqueoHasta = performance.now() + bloqueoSeg * 1000;
+      log(`PIN incorrecto: login bloqueado ${bloqueoSeg} s`);
+      bloqueoSeg = Math.min(bloqueoSeg * 2, 900); fallos = 0;
+      return R(401, { error: 'PIN incorrecto', restantes: 0 });
+    }
+    log('PIN incorrecto');
+    return R(401, { error: 'PIN incorrecto', restantes: MAX_INTENTOS - fallos });
+  }
+
   /* ---- estado que ve la página ---- */
   function estado() {
     const ok = horaOk();
     return {
-      version: root.Nucleo.version, ahoraMs: ok ? Math.floor(simAhora()) : null, tzMin: TZMIN, horaOk: ok, rtc: hw.rtc,
+      version: root.Nucleo.version, ahoraMs: ok ? Math.floor(simAhora()) : null, tzMin: TZMIN, horaOk: ok, horaInternet: hw.wifiOn, rtc: hw.rtc,
       wifi: hw.wifiOn ? { modo: 'red', ssid: S.ssid, ip: '192.168.1.50' } : { modo: 'ap', ssid: 'Kyro-Timbre', ip: '192.168.4.1' },
       feriadoWeb: S.feriadoWeb, silencio: silencio(),
       feriadoHoy: feriadoHoy() ? { motivo: feriadoHoy().motivo, origen: feriadoHoy().origen, silencio: feriadoHoy().silencio } : null,
       sonando: actual ? { tipo: actual.tipo, etiqueta: actual.etiqueta, restanteMs: Math.max(0, actual.finTotal - performance.now()) } : null,
       rele, proximo: ok ? proximo() : null, update: upd ? { fase: upd.fase, pct: upd.pct } : null,
+      diag: diag(),
     };
   }
 
@@ -186,7 +231,6 @@
   // Manual: suena mientras se mantiene apretado. Desde la página llega "mantener" cada segundo;
   // si deja de llegar (se cortó el Wi-Fi o se soltó el celular), el timbre se calla solo a los 3 s.
   function manualBajar(origen) {
-    if (upd) return { ok: false, error: 'Se está actualizando' };
     if (actual && actual.tipo !== 'manual') return { ok: false, error: 'Ya está sonando' };
     if (!actual) { iniciar('manual', 'Manual', [{ on: true, ms: 60000 }]); log('Manual: suena mientras lo mantenés apretado'); }
     if (origen === 'web') actual.vence = performance.now() + 3000;
@@ -198,8 +242,10 @@
   }
   function emergencia(accion) {
     if (accion === 'stop') { if (actual) { parar(); log('Emergencia detenida'); } return { ok: true }; }
-    if (upd) return { ok: false, error: 'Se está actualizando' };
-    iniciar('emergencia', 'Emergencia', [{ on: true, ms: S.ajustes.emergenciaSeg * 1000 }]);
+    // señal de evacuación T3 (ISO 8201): 3 golpes de 0,5 s con 0,5 s de silencio y 1,5 s de pausa, de a 4 s (la campana y el buzzer hacen lo mismo)
+    const ciclo = [[true, 500], [false, 500], [true, 500], [false, 500], [true, 500], [false, 1500]], segs = []; let resto = S.ajustes.emergenciaSeg * 1000;
+    while (resto > 0) for (const [on, ms] of ciclo) { if (resto <= 0) break; segs.push({ on, ms: Math.min(ms, resto) }); resto -= ms; }
+    iniciar('emergencia', 'Emergencia', segs);
     log('EMERGENCIA activada');
     return { ok: true };
   }
@@ -223,15 +269,24 @@
   const R = (status, data) => ({ status, data: data || {} });
   const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
 
-  function handle(metodo, ruta, c) {
+  function handle(metodo, ruta, c, token) {
     c = c || {};
     const partes = ruta.split('?');
     ruta = partes[0];
     const q = new URLSearchParams(partes[1] || '');
     const k = metodo + ' ' + ruta;
+    if (k === 'GET /info') return R(200, { version: root.Nucleo.version, bloqueadoSeg: bloqueadoSeg() });
+    if (k === 'POST /login') return login(c.pin);
+    if (!token || token !== tokenDe(S.pin)) return R(401, { error: 'Falta el PIN' });
 
     switch (k) {
       case 'GET /estado': return R(200, estado());
+      case 'POST /pin': {
+        if (String(c.actual) !== S.pin) { log('Cambio de PIN rechazado: PIN actual incorrecto'); return R(401, { error: 'El PIN actual no es correcto' }); }
+        if (!/^\d{4}$/.test(String(c.nuevo))) return R(422, { error: 'El PIN son 4 números' });
+        S.pin = String(c.nuevo); guardar(); log('PIN cambiado');
+        return R(200, { ok: true, token: tokenDe(S.pin) });
+      }
       case 'GET /horarios': return R(200, S.horarios);
       case 'PUT /horarios': {
         if (!Array.isArray(c)) return R(400, { error: 'Formato inválido' });
@@ -249,7 +304,7 @@
       case 'PUT /ajustes':
         if (!(c.duracionSeg >= 1 && c.duracionSeg <= 60)) return R(422, { error: 'El timbre puede sonar de 1 a 60 segundos' });
         if (!(c.emergenciaSeg >= 10 && c.emergenciaSeg <= 120)) return R(422, { error: 'La emergencia va de 10 a 120 segundos' });
-        S.ajustes = { duracionSeg: c.duracionSeg, emergenciaSeg: c.emergenciaSeg };
+        S.ajustes = { duracionSeg: c.duracionSeg, emergenciaSeg: c.emergenciaSeg, autoActualizar: c.autoActualizar !== false };
         guardar(); log('Ajustes guardados');
         return R(200, { ok: true });
       case 'GET /calendario': {
@@ -335,7 +390,7 @@
     get rele() { return rele; },
     get actual() { return actual; },
     get emergenciaContando() { return emHold ? performance.now() - emT0 : null; },
-    simAhora,
+    simAhora, tokenDe, pin: () => S.pin,
     setReloj: (ms) => { reloj = { realAncla: performance.now(), simAncla: ms, vel: reloj.vel }; lastMin = Math.floor(ms / 60000); },
     setVel: (v) => { reloj = { realAncla: performance.now(), simAncla: simAhora(), vel: v }; },
     get vel() { return reloj.vel; },
@@ -350,7 +405,7 @@
         S.feriadoWeb = !S.feriadoWeb; S.feriadoWebDia = S.feriadoWeb ? dia(campos(simAhora())) : null; guardar();
         log(S.feriadoWeb ? 'Botón de feriado: hoy no suena' : 'Botón de feriado: hoy suena normal');
       },
-      cortarLuz: () => { parar(); hw.horaManual = false; upd = null; log('Se cortó la luz y volvió: el timbre arrancó de cero'); },
+      cortarLuz: () => { parar(); hw.horaManual = false; upd = null; log('Se cortó la luz y volvió: el timbre arrancó de cero'); reinicios++; ultimoReinicio = 'Baja tensión'; t0Arranque = performance.now(); },
     },
     actualizarFeriados,
     reiniciarTodo: () => { try { root.localStorage.removeItem(KEY); root.localStorage.removeItem(KEY_FER); } catch (e) { /* nada */ } },
