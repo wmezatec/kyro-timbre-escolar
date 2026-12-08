@@ -121,6 +121,21 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - Pruebas: tanda nueva T8 (feriado anulable con botón y API, nombre y su persistencia, /tocar, /reiniciar, versión puntual, configuración remota, reporte: cabecera, calendario con tramos, eventos/resultados y su borrado tras la entrega, tamaño del peor caso ~20 KB). T5 ahora también prueba las rutas nuevas al azar. Las **8 tandas pasan** y compila sin avisos (1.559.504 bytes, 79 %).
 - Grabado en la placa COM7: arranca, conecta a la Wi-Fi, baja feriados y hora. (Los dos "Botón de feriado" del primer arranque son ruido del pin 25 sin botón conectado.)
 
+**2026-12-07/08 — después de grabar la placa (sesión de prueba con el panel real)**
+- El timbre `kt1C055E` ya aparece en el panel (el script respondió `ok` al mismo reporte que manda el aparato). Con el aparato conectado el bloque libre queda en ~37 KB, así que el mínimo para contactar se bajó de 45 KB a 28 KB (con 45 KB nunca habría reportado).
+- **"Hacer sonar" del panel ahora es una prueba solo con buzzer:** tipo nuevo `T_BUZZER`; `setRele` no activa el relé en ese tipo. `/tocar {seg}` suena el buzzer; con `timbre:true` suena el timbre de la pared. T8 lo prueba (buzzer HIGH y relé suelto; con `timbre:true` el relé activo; parar apaga todo).
+- La página del timbre guarda el nombre también al salir del campo (antes solo con el botón y se podía perder). El nombre `Colegio San Miguel` se cargó por la API.
+- Panel (`docs/`): lista de colegios como barras verdes largas con título blanco centrado y sombra de marca; al tocar una se abre el detalle con "← Volver", y tocar su encabezado lo recoge. Controles (sonar, parar, hoy no suena, emergencia) parejos justo debajo del encabezado; los avisos por mail quedan solo en su pestaña; íconos con relleno amarillo con contorno negro; cuenta regresiva aproximada de las órdenes en camino (5 min después del último contacto; refresca cada 10 s si hay órdenes).
+- Vinilo de la tapa: `simulador/vinilo.svg` (ver abajo).
+- Pendiente de comprobar con el aparato armado: el botón amarillo dio "apretados" falsos con la placa sin botones (ruido del pin 25).
+
+**Vinilo de la tapa (`simulador/vinilo.svg`)**
+- Tapa de la caja parada: 150 × 197 mm; el vinilo queda 3 mm adentro del borde (144 × 191, esquinas de 4 mm) y todo lo impreso a 2,2 mm o más del corte. Mismas coordenadas que `placas.html` (1 unidad = 1 mm): ventana 34 × 19 con centro a 42 mm del borde de arriba; botones Ø32 en (38,1 ; 120), (111,9 ; 120) y (75 ; 168) vistos desde afuera.
+- Márgenes con aire: agujero del vinilo para la pantalla de 36 × 21 (1 mm de aire por lado, marco negro de 42 × 27 alrededor); agujeros de botón de Ø42 (la brida de un botón arcade de 32 mm suele ser menor: **medir la brida real antes de cortar**); anillos de color de Ø45 alrededor de cada botón; los 4 tornillos quedan tapados, con una cruz impresa para ubicarlos.
+- Capas del SVG: IMPRESION (texto convertido a trazos, no necesita fuentes), CORTE (trazo magenta fino) y REFERENCIA (la tapa real y sus agujeros, oculta; sirve para superponer en la prueba en papel).
+- Textos: encabezado "KYRO TIMBRE / TIMBRE ESCOLAR AUTOMÁTICO", ayuda (Wi-Fi propia Kyro-Timbre, timbre.local, ver el PIN manteniendo Feriado 3 s) y rótulos de Manual, Feriado y Emergencia.
+- Antes de pedir el vinilo: imprimir en papel a 100 % y probarlo sobre la tapa.
+
 **Falta**
 - Probar en la placa con la clave real: reporte completo, órdenes de punta a punta (sonar, horarios, calendario, nombre, PIN, Wi-Fi, buscar, instalar una versión y la vuelta atrás), y dejarla varias horas mirando el bloque libre (`diag.heapBloque`) y los reinicios. Hace falta el PIN de la placa y la `CLAVE_TIMBRES` del script.
 - No se verificó que el aparato pueda llamarse a sí mismo por 127.0.0.1 (si no anduviera, cambiar a la IP de la Wi-Fi).
