@@ -81,7 +81,7 @@ function tarjetaAvisos() {
 }
 function dibujarTimbres() {
   const p = $('#p-timbres');
-  if (!datos.timbres.length) { p.innerHTML = tarjetaAvisos() + '<div class="tarjeta"><h2>Todavía no hay timbres</h2><p>Cuando un timbre tenga cargada la conexión remota (Ajustes del timbre) aparece acá solo, a los pocos minutos.</p></div>'; irAjustes(p); return; }
+  if (!datos.timbres.length) { p.innerHTML = tarjetaAvisos() + `<div class="tarjeta vacia">${ic('campana')}<h2>Todavía no hay timbres</h2><p>Cuando un timbre tenga cargada la conexión remota (Ajustes del timbre) aparece acá solo, a los pocos minutos.</p></div>`; irAjustes(p); return; }
   p.innerHTML = tarjetaAvisos() + datos.timbres.map(t => {
     const e = (t.datos && t.datos.estado) || {}, d = e.diag || {}, w = e.wifi || {}, pend = datos.ordenes.filter(o => o.timbre === t.id && (o.estado === 'pendiente' || o.estado === 'enviada')).length;
     const prox = e.proximo ? e.proximo.hora + ' · ' + esc(e.proximo.etiqueta) : '—';
@@ -121,7 +121,7 @@ function dibujarTimbres() {
       </details>
       <details><summary>Nombre y avisos de este timbre</summary>
         <div class="fila"><label>Nombre<input data-f="nombre" value="${esc(t.nombre)}" maxlength="40"></label><button class="btn" data-a="nombre" type="button">Guardar nombre</button></div>
-        <div class="fila"><label style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" data-f="silenciado" ${t.silenciado ? 'checked' : ''}> No mandar mails de este timbre</label><button class="btn" data-a="silencio" type="button">Guardar</button>
+        <div class="fila"><label class="casilla"><input type="checkbox" data-f="silenciado" ${t.silenciado ? 'checked' : ''}> No mandar mails de este timbre</label><button class="btn" data-a="silencio" type="button">Guardar</button>
         <button class="btn rojo" data-a="borrar" type="button">Quitar del panel</button></div>
       </details>
     </article>`;
@@ -136,7 +136,7 @@ function formAjustes(t) {
   if (!a) return '<p class="suave">Todavía no llegó el primer reporte completo de este timbre.</p>';
   return `<div class="fila"><label>Cuánto suena el timbre (1 a 60 s)<input type="number" min="1" max="60" data-f="dur" value="${esc(a.duracionSeg)}"></label>
     <label>Emergencia (180 a 2100 s)<input type="number" min="180" max="2100" data-f="eme" value="${esc(a.emergenciaSeg)}"></label>
-    <label style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" data-f="auto" ${a.autoActualizar ? 'checked' : ''}> Actualizar solo</label>
+    <label class="casilla"><input type="checkbox" data-f="auto" ${a.autoActualizar ? 'checked' : ''}> Actualizar solo</label>
     <button class="btn verde" data-a="ajustes" type="button">${ic('guardar')}Guardar en el timbre</button></div>`;
 }
 
@@ -151,7 +151,7 @@ function dibujarHorarios(art, z, id) {
   if (!h) { z.innerHTML = '<p class="suave">Todavía no llegó el primer reporte completo de este timbre.</p>'; return; }
   z.innerHTML = h.map((x, i) => `<div class="hor" data-i="${i}">
       <input type="time" value="${esc(x.hora)}" data-h="hora" required><input value="${esc(x.etiqueta)}" maxlength="24" data-h="etiqueta" placeholder="Nombre">
-      <label style="grid-auto-flow:column;align-items:center"><input type="checkbox" data-h="activo" ${x.activo ? 'checked' : ''}> activo</label>
+      <label class="casilla"><input type="checkbox" data-h="activo" ${x.activo ? 'checked' : ''}> activo</label>
       <div class="dias">${DIAS.map((l, k) => `<button type="button" data-dia="${k + 1}" class="${x.dias.includes(k + 1) ? 'on' : ''}" aria-pressed="${x.dias.includes(k + 1)}">${l}</button>`).join('')}
       <button type="button" class="btn chico rojo" data-quitar style="width:auto;margin-left:auto;color:#fff">Borrar</button></div></div>`).join('') +
     `<div class="fila"><button class="btn" data-nuevo type="button">${ic('mas')}Agregar horario</button><button class="btn verde" data-guardarh type="button">${ic('guardar')}Guardar en el timbre</button></div>` +
@@ -218,7 +218,7 @@ function dibujarAjustes() {
   const c = datos.config, p = $('#p-ajustes');
   p.innerHTML = `<div class="tarjeta"><h2>${ic('mail')}Avisos por mail</h2>
     <p class="suave">Te llega un mail cuando un timbre deja de reportar, vuelve, o informa un error.</p>
-    <div class="fila"><label style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" id="chReportes" ${c.reportes ? 'checked' : ''}> Avisos activados</label></div>
+    <div class="fila"><label class="casilla"><input type="checkbox" id="chReportes" ${c.reportes ? 'checked' : ''}> Avisos activados</label></div>
     ${c.mails.map(m => `<div class="mail"><span class="persona"><span class="inicial">${esc(m[0].toUpperCase())}</span>${esc(m)}</span><button class="btn chico" data-quitarmail="${esc(m)}" type="button">Quitar</button></div>`).join('') || '<p class="suave">No hay ningún mail cargado: no se manda nada.</p>'}
     <form id="formMail" class="fila"><label>Agregar un mail<input type="email" id="mailNuevo" required autocomplete="off"></label><button class="btn verde" type="submit">Agregar</button></form></div>
   <div class="tarjeta"><h2>${ic('llave')}Contraseña del panel</h2><form id="formClave" class="fila"><label>Contraseña nueva (8 o más)<input type="password" id="claveNueva" minlength="8" required autocomplete="new-password"></label><button class="btn" type="submit">Cambiar</button></form></div>
