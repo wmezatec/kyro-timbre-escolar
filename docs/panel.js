@@ -81,15 +81,6 @@ function dibujar() {
   avisoDatos('Datos de ' + new Date(datos.ahoraMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }));
   dibujarTimbres(); dibujarEventos(); dibujarOrdenes(); dibujarAjustes();
 }
-function tarjetaAvisos() {
-  const c = datos.config, n = c.mails.length;
-  return `<div class="tarjeta avisos ${c.reportes && n ? '' : 'apagado'}"><div class="cab">${ic('persona')}<h2>Reciben los avisos</h2>
-    <span class="etq ${c.reportes ? 'hecha' : 'aviso'}">${c.reportes ? 'Avisos activados' : 'Avisos desactivados'}</span>
-    <button class="btn chico" data-ir="ajustes" type="button" style="margin-left:auto">${ic('mail')}Administrar</button></div>
-    ${n ? '<ul class="gente">' + c.mails.map(m => `<li><span class="inicial">${esc(m[0].toUpperCase())}</span>${esc(m)}</li>`).join('') + '</ul>'
-        : '<p>No hay ningún mail cargado: <b>no se manda ningún aviso</b>.</p>'}
-    ${!c.reportes && n ? '<p class="suave">Están cargados pero los avisos están apagados: no les llega nada.</p>' : ''}</div>`;
-}
 let vistaTimbre = null, colapsado = false;           // qué timbre se está mirando (null = la lista de tarjetas) y si su encabezado está recogido
 function grillaTimbres(excluir) {
   return '<div class="grilla-timbres">' + datos.timbres.filter(t => t.id !== excluir).map(t => {
@@ -100,7 +91,7 @@ function grillaTimbres(excluir) {
 }
 function dibujarTimbres() {
   const p = $('#p-timbres');
-  if (!datos.timbres.length) { p.innerHTML = `<div class="tarjeta vacia">${ic('campana')}<h2>Todavía no hay timbres</h2><p>Cuando un timbre tenga cargada la conexión remota (Ajustes del timbre) aparece acá solo, a los pocos minutos.</p></div>` + tarjetaAvisos(); irAjustes(p); return; }
+  if (!datos.timbres.length) { p.innerHTML = `<div class="tarjeta vacia">${ic('campana')}<h2>Todavía no hay timbres</h2><p>Cuando un timbre tenga cargada la conexión remota (Ajustes del timbre) aparece acá solo, a los pocos minutos.</p></div>`; irAjustes(p); return; }
   const abiertos = {}; p.querySelectorAll('article').forEach(a => { abiertos[a.dataset.id] = [...a.querySelectorAll('details')].map(d => d.open); });
   if (vistaTimbre && !datos.timbres.some(x => x.id === vistaTimbre)) vistaTimbre = null;
   p.innerHTML = (vistaTimbre ? '<button type="button" class="btn chico volver" data-volver>← Volver a los timbres</button>' : '') + datos.timbres.filter(t => t.id === vistaTimbre).map(t => {
@@ -161,7 +152,7 @@ function dibujarTimbres() {
         <button class="btn rojo" data-a="borrar" type="button">Quitar del panel</button></div>
       </details>
     </article>`;
-  }).join('') + (vistaTimbre ? (colapsado ? grillaTimbres(vistaTimbre) : '') : grillaTimbres() + tarjetaAvisos());
+  }).join('') + (vistaTimbre ? (colapsado ? grillaTimbres(vistaTimbre) : '') : grillaTimbres());
   p.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => { vistaTimbre = b.dataset.abrir; colapsado = false; dibujarTimbres(); window.scrollTo(0, 0); });
   const vb = p.querySelector('[data-volver]'); if (vb) vb.onclick = () => { vistaTimbre = null; colapsado = false; dibujarTimbres(); window.scrollTo(0, 0); };
   const cb = p.querySelector('[data-colapsar]'); if (cb) cb.onclick = () => { colapsado = !colapsado; dibujarTimbres(); };

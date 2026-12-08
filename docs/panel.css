@@ -228,3 +228,7 @@ th { font-size: .75rem; text-transform: uppercase; color: var(--muted); }
 .tarjeta.timbre .cab[data-colapsar] { cursor: pointer; }
 .tarjeta.timbre.colapsada > :not(.cab) { display: none; }
 .tarjeta.timbre.colapsada { padding-bottom: 0; }
+.mini { background: var(--green); color: var(--card); }
+.mini-cab { letter-spacing: .08em; word-spacing: .12em; line-height: 1.3; }
+.mini-pie { color: #d6e8df; }
+.mini .luz { box-shadow: 0 0 0 2px var(--card); }
