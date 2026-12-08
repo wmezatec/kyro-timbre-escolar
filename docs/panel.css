@@ -250,3 +250,4 @@ th { font-size: .75rem; text-transform: uppercase; color: var(--muted); }
 .mini-info { justify-content: center; }
 .mini { align-items: stretch; }
 .mini-cab, .mini-info { width: 100%; }
+.mini-cab b { text-shadow: 3px 3px 0 var(--ink); }
