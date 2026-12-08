@@ -43,10 +43,11 @@ $('#formEntrada').addEventListener('submit', async e => {
     datos = j; $('#entrada').hidden = true; $('#app').hidden = false; dibujar();
   } catch (x) { $('#errEntrada').textContent = 'No hay conexión con Google o la dirección no es correcta'; }
 });
-$('#btnSalir').onclick = () => { olvidarClave(); clave = ''; datos = null; mostrarEntrada(); };
-$('#btnRefrescar').onclick = () => refrescar(true);
-document.querySelectorAll('.pestanas button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.pestanas button').forEach(x => x.classList.toggle('on', x === b));
+document.querySelectorAll('.btnSalir').forEach(b => b.onclick = () => { olvidarClave(); clave = ''; datos = null; mostrarEntrada(); });
+document.querySelectorAll('.btnRefrescar').forEach(b => b.onclick = () => refrescar(true));
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => { if (x === b) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  window.scrollTo(0, 0);
   ['timbres', 'eventos', 'ordenes', 'ajustes'].forEach(p => { $('#p-' + p).hidden = p !== b.dataset.p; });
 });
 
@@ -57,7 +58,7 @@ async function refrescar(manual) {
     const j = await llamar({ accion: 'estado' });
     if (!j.ok) { if (j.bloqueado || /Contraseña/.test(j.error || '')) { olvidarClave(); clave = ''; return mostrarEntrada(j.error); } throw new Error(j.error); }
     datos = j; dibujar(); if (manual) avisar('Actualizado');
-  } catch (x) { $('#actualizado').textContent = 'Sin conexión con Google'; if (manual) avisar('No se pudo actualizar', true); }
+  } catch (x) { avisoDatos('Sin conexión con Google'); if (manual) avisar('No se pudo actualizar', true); }
 }
 function editando() {
   const a = document.activeElement;
@@ -66,8 +67,9 @@ function editando() {
 setInterval(() => refrescar(false), 60000);
 
 /* ---------- pantallas ---------- */
+function avisoDatos(t) { document.querySelectorAll('.actualizado').forEach(e => { e.textContent = t; }); }
 function dibujar() {
-  $('#actualizado').textContent = 'Datos de ' + new Date(datos.ahoraMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  avisoDatos('Datos de ' + new Date(datos.ahoraMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }));
   dibujarTimbres(); dibujarEventos(); dibujarOrdenes(); dibujarAjustes();
 }
 function tarjetaAvisos() {
@@ -85,7 +87,7 @@ function dibujarTimbres() {
   p.innerHTML = tarjetaAvisos() + datos.timbres.map(t => {
     const e = (t.datos && t.datos.estado) || {}, d = e.diag || {}, w = e.wifi || {}, pend = datos.ordenes.filter(o => o.timbre === t.id && (o.estado === 'pendiente' || o.estado === 'enviada')).length;
     const prox = e.proximo ? e.proximo.hora + ' · ' + esc(e.proximo.etiqueta) : '—';
-    return `<article class="tarjeta" data-id="${esc(t.id)}">
+    return `<article class="tarjeta timbre" data-id="${esc(t.id)}">
       <div class="cab"><span class="luz ${luz(t)}" title="${textoLuz(t)}"></span><h2>${esc(t.nombre)}</h2><span class="etq">${textoLuz(t)}</span>
         ${t.silenciado ? '<span class="etq aviso">Sin avisos por mail</span>' : ''}${pend ? `<span class="etq aviso">${pend} orden${pend > 1 ? 'es' : ''} en camino</span>` : ''}</div>
       <p class="suave">Último contacto ${hace(t.ultimoMs)} (${fechaHora(t.ultimoMs)}) · reporta cada 30 min y mira órdenes cada 5</p>
