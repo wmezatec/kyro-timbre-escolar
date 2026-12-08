@@ -1,0 +1,222 @@
+'use strict';
+/* Panel remoto de Kyro Timbre. Habla solo con tu aplicación web de Google (google/Codigo.gs).
+   La contraseña se guarda mientras la pestaña está abierta (sessionStorage), nunca en el repositorio. */
+const $ = s => document.querySelector(s);
+const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DIAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+let datos = null, clave = sessionStorage.getItem('kyroClave') || '', url = window.KYRO_URL || localStorage.getItem('kyroUrl') || '';
+const borrador = {};                       // horarios en edición, por timbre
+
+function avisar(txt, mal) { const a = $('#aviso'); a.textContent = txt; a.className = 'ver' + (mal ? ' mal' : ''); clearTimeout(avisar.t); avisar.t = setTimeout(() => { a.className = ''; }, 4500); }
+async function llamar(cuerpo) {
+  const r = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({ clave: clave }, cuerpo)) });   // texto plano: sin preflight de CORS
+  const j = await r.json(); return j;
+}
+function hace(ms) {
+  if (!ms) return 'nunca'; const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return 'recién'; if (m < 60) return 'hace ' + m + ' min'; if (m < 2880) return 'hace ' + Math.round(m / 60) + ' h'; return 'hace ' + Math.round(m / 1440) + ' días';
+}
+function fechaHora(ms) { return ms ? new Date(ms).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; }
+function duracion(seg) { seg = Number(seg) || 0; const d = Math.floor(seg / 86400), h = Math.floor(seg % 86400 / 3600), m = Math.floor(seg % 3600 / 60); return (d ? d + ' d ' : '') + (h ? h + ' h ' : '') + m + ' min'; }
+function luz(t) { const m = (Date.now() - t.ultimoMs) / 60000; return !t.ultimoMs ? 'rojo' : m < 40 ? 'verde' : m < 70 ? 'amar' : 'rojo'; }
+function textoLuz(t) { const l = luz(t); return l === 'verde' ? 'Conectado' : l === 'amar' ? 'Tarda en reportar' : 'Sin conexión'; }
+
+/* ---------- entrada ---------- */
+function mostrarEntrada(err) {
+  $('#app').hidden = true; $('#entrada').hidden = false; $('#lblUrl').hidden = !!window.KYRO_URL; $('#errEntrada').textContent = err || '';
+  $('#url').value = url; $('#clave').value = ''; $('#clave').focus();
+}
+$('#formEntrada').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!window.KYRO_URL) url = $('#url').value.trim(); clave = $('#clave').value;
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return ($('#errEntrada').textContent = 'La dirección debe ser la de la aplicación web de Google (termina en /exec)');
+  $('#errEntrada').textContent = 'Entrando…';
+  try {
+    const j = await llamar({ accion: 'estado' });
+    if (!j.ok) { clave = ''; return ($('#errEntrada').textContent = j.error || 'No se pudo entrar'); }
+    sessionStorage.setItem('kyroClave', clave); if (!window.KYRO_URL) localStorage.setItem('kyroUrl', url);
+    datos = j; $('#entrada').hidden = true; $('#app').hidden = false; dibujar();
+  } catch (x) { $('#errEntrada').textContent = 'No hay conexión con Google o la dirección no es correcta'; }
+});
+$('#btnSalir').onclick = () => { sessionStorage.removeItem('kyroClave'); clave = ''; datos = null; mostrarEntrada(); };
+$('#btnRefrescar').onclick = () => refrescar(true);
+document.querySelectorAll('.pestanas button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.pestanas button').forEach(x => x.classList.toggle('on', x === b));
+  ['timbres', 'eventos', 'ordenes', 'ajustes'].forEach(p => { $('#p-' + p).hidden = p !== b.dataset.p; });
+});
+
+async function refrescar(manual) {
+  if (!clave || !url) return;
+  if (!manual && editando()) return;                  // no pisar lo que se está escribiendo
+  try {
+    const j = await llamar({ accion: 'estado' });
+    if (!j.ok) { if (j.bloqueado || /Contraseña/.test(j.error || '')) return mostrarEntrada(j.error); throw new Error(j.error); }
+    datos = j; dibujar(); if (manual) avisar('Actualizado');
+  } catch (x) { $('#actualizado').textContent = 'Sin conexión con Google'; if (manual) avisar('No se pudo actualizar', true); }
+}
+function editando() {
+  const a = document.activeElement;
+  return !!document.querySelector('#p-timbres details[open]') || (a && /INPUT|SELECT/.test(a.tagName) && !$('#app').hidden && a.closest('main'));
+}
+setInterval(() => refrescar(false), 60000);
+
+/* ---------- pantallas ---------- */
+function dibujar() {
+  $('#actualizado').textContent = 'Datos de ' + new Date(datos.ahoraMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  dibujarTimbres(); dibujarEventos(); dibujarOrdenes(); dibujarAjustes();
+}
+function dibujarTimbres() {
+  const p = $('#p-timbres');
+  if (!datos.timbres.length) { p.innerHTML = '<div class="tarjeta"><h2>Todavía no hay timbres</h2><p>Cuando un timbre tenga cargada la conexión remota (Ajustes del timbre) aparece acá solo, a los pocos minutos.</p></div>'; return; }
+  p.innerHTML = datos.timbres.map(t => {
+    const e = (t.datos && t.datos.estado) || {}, d = e.diag || {}, w = e.wifi || {}, pend = datos.ordenes.filter(o => o.timbre === t.id && (o.estado === 'pendiente' || o.estado === 'enviada')).length;
+    const prox = e.proximo ? e.proximo.hora + ' · ' + esc(e.proximo.etiqueta) : '—';
+    return `<article class="tarjeta" data-id="${esc(t.id)}">
+      <div class="cab"><span class="luz ${luz(t)}" title="${textoLuz(t)}"></span><h2>${esc(t.nombre)}</h2><span class="etq">${textoLuz(t)}</span>
+        ${t.silenciado ? '<span class="etq aviso">Sin avisos por mail</span>' : ''}${pend ? `<span class="etq aviso">${pend} orden${pend > 1 ? 'es' : ''} en camino</span>` : ''}</div>
+      <p class="suave">Último contacto ${hace(t.ultimoMs)} (${fechaHora(t.ultimoMs)}) · reporta cada 30 min y mira órdenes cada 5</p>
+      <div class="dato">
+        <div><small>Versión</small><b>${esc(t.version || e.version || '—')}</b></div>
+        <div><small>Próximo timbre</small><b>${prox}</b></div>
+        <div><small>Wi-Fi</small><b>${esc(w.ssid || '—')} ${d.rssi ? '(' + d.rssi + ' dBm)' : ''}</b></div>
+        <div><small>Encendido hace</small><b>${d.uptimeSeg !== undefined ? duracion(d.uptimeSeg) : '—'}</b></div>
+        <div><small>Reinicios · último motivo</small><b>${d.reinicios !== undefined ? d.reinicios + ' · ' + esc(d.ultimoReinicio) : '—'}</b></div>
+        <div><small>Reloj (DS3231) · hora</small><b>${e.rtc === undefined ? '—' : (e.rtc ? 'Sí' : 'NO responde') + ' · ' + (e.horaOk ? 'ok' : 'SIN HORA')}</b></div>
+        <div><small>Memoria: bloque libre / mínimo</small><b>${d.heapBloque ? Math.round(d.heapBloque / 1024) + ' KB / ' + Math.round(d.heapMinimo / 1024) + ' KB' : '—'}</b></div>
+        <div><small>Hoy</small><b>${e.feriadoHoy ? esc(e.feriadoHoy.motivo) + (e.feriadoHoy.silencio ? ' (silencio)' : '') : e.silencio ? 'Silencio' : 'Día normal'}</b></div>
+        <div><small>PIN del timbre</small><b><span class="pin" data-pin="${esc(t.pin)}">${t.pin ? '••••' : '—'}</span> ${t.pin ? '<button class="btn chico" data-a="verpin" type="button">ver</button>' : ''}</b></div>
+      </div>
+      <div class="fila">
+        <label>Hacer sonar (segundos)<input type="number" min="1" max="10" value="3" data-f="seg"></label>
+        <button class="btn verde" data-a="tocar" type="button">Hacer sonar</button>
+        <button class="btn rojo" data-a="parar" type="button">Parar</button>
+      </div>
+      <details><summary>Horarios de los timbres</summary><div data-z="horarios"></div></details>
+      <details><summary>Duración y ajustes</summary>${formAjustes(t)}</details>
+      <details><summary>Mantenimiento: PIN, Wi-Fi, firmware, hora</summary>
+        <h3>Cambiar el PIN del timbre</h3>
+        <div class="fila"><label>PIN nuevo (4 números)<input data-f="pinNuevo" inputmode="numeric" maxlength="4" pattern="\\d{4}" autocomplete="off"></label><button class="btn" data-a="pin" type="button">Cambiar PIN</button></div>
+        <h3>Cambiar la Wi-Fi</h3>
+        <p class="suave">Ojo: si los datos están mal, el timbre queda sin internet y habrá que ir hasta él.</p>
+        <div class="fila"><label>Nombre de la red<input data-f="ssid" autocomplete="off"></label><label>Clave<input data-f="wclave" type="password" autocomplete="off"></label><button class="btn" data-a="wifi" type="button">Cambiar Wi-Fi</button></div>
+        <h3>Firmware</h3>
+        <div class="fila"><label>Versión (vacío = la última publicada)<input data-f="ver" placeholder="0.3.0" autocomplete="off"></label><button class="btn amar" data-a="firmware" type="button">Instalar</button></div>
+        <h3>Otros</h3>
+        <div class="fila"><button class="btn" data-a="hora" type="button">Poner la hora de este aparato</button><button class="btn" data-a="reiniciar" type="button">Reiniciar el timbre</button>
+        <button class="btn" data-a="feriado1" type="button">Hoy es feriado</button><button class="btn" data-a="feriado0" type="button">Quitar feriado de hoy</button></div>
+      </details>
+      <details><summary>Nombre y avisos de este timbre</summary>
+        <div class="fila"><label>Nombre<input data-f="nombre" value="${esc(t.nombre)}" maxlength="40"></label><button class="btn" data-a="nombre" type="button">Guardar nombre</button></div>
+        <div class="fila"><label style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" data-f="silenciado" ${t.silenciado ? 'checked' : ''}> No mandar mails de este timbre</label><button class="btn" data-a="silencio" type="button">Guardar</button>
+        <button class="btn rojo" data-a="borrar" type="button">Quitar del panel</button></div>
+      </details>
+    </article>`;
+  }).join('');
+  p.querySelectorAll('details').forEach(det => det.addEventListener('toggle', () => { if (det.open && det.querySelector('[data-z=horarios]')) abrirHorarios(det.closest('article')); }));
+  p.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => accion(b));
+}
+function formAjustes(t) {
+  const a = (t.datos && t.datos.ajustes) || null;
+  if (!a) return '<p class="suave">Todavía no llegó el primer reporte completo de este timbre.</p>';
+  return `<div class="fila"><label>Cuánto suena el timbre (1 a 60 s)<input type="number" min="1" max="60" data-f="dur" value="${esc(a.duracionSeg)}"></label>
+    <label>Emergencia (180 a 2100 s)<input type="number" min="180" max="2100" data-f="eme" value="${esc(a.emergenciaSeg)}"></label>
+    <label style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" data-f="auto" ${a.autoActualizar ? 'checked' : ''}> Actualizar solo</label>
+    <button class="btn verde" data-a="ajustes" type="button">Guardar en el timbre</button></div>`;
+}
+
+/* ---------- editor de horarios ---------- */
+function abrirHorarios(art) {
+  const id = art.dataset.id, t = datos.timbres.find(x => x.id === id), z = art.querySelector('[data-z=horarios]');
+  if (!borrador[id]) borrador[id] = JSON.parse(JSON.stringify((t.datos && t.datos.horarios) || null));
+  dibujarHorarios(art, z, id);
+}
+function dibujarHorarios(art, z, id) {
+  const h = borrador[id];
+  if (!h) { z.innerHTML = '<p class="suave">Todavía no llegó el primer reporte completo de este timbre.</p>'; return; }
+  z.innerHTML = h.map((x, i) => `<div class="hor" data-i="${i}">
+      <input type="time" value="${esc(x.hora)}" data-h="hora" required><input value="${esc(x.etiqueta)}" maxlength="24" data-h="etiqueta" placeholder="Nombre">
+      <label style="grid-auto-flow:column;align-items:center"><input type="checkbox" data-h="activo" ${x.activo ? 'checked' : ''}> activo</label>
+      <div class="dias">${DIAS.map((l, k) => `<button type="button" data-dia="${k + 1}" class="${x.dias.includes(k + 1) ? 'on' : ''}" aria-pressed="${x.dias.includes(k + 1)}">${l}</button>`).join('')}
+      <button type="button" class="btn chico rojo" data-quitar style="width:auto;margin-left:auto;color:#fff">Borrar</button></div></div>`).join('') +
+    '<div class="fila"><button class="btn" data-nuevo type="button">Agregar horario</button><button class="btn verde" data-guardarh type="button">Guardar en el timbre</button></div>' +
+    '<p class="suave">Los cambios llegan al timbre en 5 minutos como máximo.</p>';
+  z.querySelectorAll('.hor').forEach(f => {
+    const i = Number(f.dataset.i);
+    f.querySelectorAll('[data-h]').forEach(inp => inp.onchange = inp.oninput = () => { h[i][inp.dataset.h] = inp.type === 'checkbox' ? inp.checked : inp.value; });
+    f.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { const d = Number(b.dataset.dia), k = h[i].dias.indexOf(d); if (k >= 0) h[i].dias.splice(k, 1); else h[i].dias.push(d); h[i].dias.sort(); b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); });
+    f.querySelector('[data-quitar]').onclick = () => { h.splice(i, 1); dibujarHorarios(art, z, id); };
+  });
+  z.querySelector('[data-nuevo]').onclick = () => { h.push({ id: '', hora: '08:00', etiqueta: 'Timbre', activo: true, dias: [1, 2, 3, 4, 5] }); dibujarHorarios(art, z, id); };
+  z.querySelector('[data-guardarh]').onclick = async () => {
+    for (const x of h) { if (!/^\d\d:\d\d$/.test(x.hora)) return avisar('Hay una hora vacía o inválida', true); if (!x.etiqueta.trim()) return avisar('Todos los horarios necesitan un nombre', true); if (!x.dias.length) return avisar('Elegí al menos un día en cada horario', true); }
+    if (await orden(id, 'PUT', '/horarios', h.map(x => ({ id: x.id, hora: x.hora, etiqueta: x.etiqueta.trim(), activo: !!x.activo, dias: x.dias })))) delete borrador[id];
+  };
+}
+
+/* ---------- acciones ---------- */
+async function orden(timbre, metodo, ruta, cuerpo) {
+  try {
+    const j = await llamar({ accion: 'orden', timbre: timbre, metodo: metodo, ruta: ruta, cuerpo: cuerpo });
+    if (!j.ok) { avisar(j.error || 'No se pudo cargar la orden', true); return false; }
+    avisar('Orden cargada: el timbre la recibe en 5 min como máximo'); refrescar(true); return true;
+  } catch (x) { avisar('No hay conexión con Google', true); return false; }
+}
+async function accion(b) {
+  const art = b.closest('article'), id = art.dataset.id, f = n => art.querySelector('[data-f=' + n + ']'), a = b.dataset.a;
+  const nombre = (datos.timbres.find(x => x.id === id) || {}).nombre;
+  switch (a) {
+    case 'verpin': { const s = b.previousElementSibling || art.querySelector('.pin'); const sp = art.querySelector('.pin'); sp.textContent = sp.textContent === '••••' ? sp.dataset.pin : '••••'; b.textContent = sp.textContent === '••••' ? 'ver' : 'ocultar'; return; }
+    case 'tocar': { const s = Number(f('seg').value); if (!(s >= 1 && s <= 10)) return avisar('Entre 1 y 10 segundos', true); if (!confirm('¿Hacer sonar el timbre de "' + nombre + '" durante ' + s + ' s?')) return; return orden(id, 'POST', '/tocar', { seg: s }); }
+    case 'parar': return orden(id, 'POST', '/parar', {});
+    case 'ajustes': { const d = Number(f('dur').value), e = Number(f('eme').value); if (!(d >= 1 && d <= 60)) return avisar('El timbre suena de 1 a 60 segundos', true); if (!(e >= 180 && e <= 2100)) return avisar('La emergencia va de 180 a 2100 segundos', true); return orden(id, 'PUT', '/ajustes', { duracionSeg: d, emergenciaSeg: e, autoActualizar: f('auto').checked }); }
+    case 'pin': { const n = f('pinNuevo').value; if (!/^\d{4}$/.test(n)) return avisar('El PIN son 4 números', true); if (!confirm('¿Cambiar el PIN de "' + nombre + '"? El anterior deja de servir.')) return; return orden(id, 'POST', '/pin', { nuevo: n }); }
+    case 'wifi': { const s = f('ssid').value.trim(); if (!s) return avisar('Falta el nombre de la red', true); if (!confirm('¿Cambiar la Wi-Fi de "' + nombre + '" a "' + s + '"? Si está mal, el timbre queda sin internet.')) return; return orden(id, 'POST', '/wifi', { ssid: s, clave: f('wclave').value }); }
+    case 'firmware': { const v = f('ver').value.trim().replace(/^v/i, ''); if (v && !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(v)) return avisar('La versión se escribe así: 0.3.0', true); if (!confirm('¿Instalar ' + (v ? 'la versión ' + v : 'la última versión') + ' en "' + nombre + '"?')) return; return orden(id, 'POST', '/actualizacion/instalar', v ? { version: v } : {}); }
+    case 'hora': return orden(id, 'POST', '/hora', { ahoraMs: Date.now() });
+    case 'reiniciar': if (!confirm('¿Reiniciar "' + nombre + '"?')) return; return orden(id, 'POST', '/reiniciar', {});
+    case 'feriado1': return orden(id, 'POST', '/feriado', { activo: true });
+    case 'feriado0': return orden(id, 'POST', '/feriado', { activo: false });
+    case 'nombre': return guardar({ accion: 'timbre', id: id, nombre: f('nombre').value }, 'Nombre guardado');
+    case 'silencio': return guardar({ accion: 'timbre', id: id, silenciado: f('silenciado').checked }, 'Guardado');
+    case 'borrar': if (!confirm('¿Quitar "' + nombre + '" del panel? Si sigue reportando, vuelve a aparecer.')) return; return guardar({ accion: 'timbre', id: id, borrar: true }, 'Quitado');
+  }
+}
+async function guardar(cuerpo, ok) {
+  try { const j = await llamar(cuerpo); if (!j.ok) return avisar(j.error || 'No se pudo guardar', true); avisar(ok); refrescar(true); } catch (x) { avisar('No hay conexión con Google', true); }
+}
+
+function dibujarEventos() {
+  const nom = id => (datos.timbres.find(t => t.id === id) || {}).nombre || id || '—';
+  $('#p-eventos').innerHTML = '<div class="tarjeta"><h2>Errores y eventos</h2>' + (datos.eventos.length ? '<table><tr><th>Cuándo</th><th>Timbre</th><th></th><th>Qué pasó</th></tr>' +
+    datos.eventos.map(e => `<tr><td>${fechaHora(e.fechaMs)}</td><td>${esc(nom(e.timbre))}</td><td><span class="etq ${esc(e.nivel)}">${esc(e.nivel)}</span></td><td>${esc(e.texto)}</td></tr>`).join('') + '</table>' : '<p>Sin eventos todavía.</p>') + '</div>';
+}
+function dibujarOrdenes() {
+  const nom = id => (datos.timbres.find(t => t.id === id) || {}).nombre || id;
+  const estado = { pendiente: 'Esperando al timbre', enviada: 'Entregada, falta el resultado', hecha: 'Hecha', error: 'Falló', cancelada: 'Cancelada', perdida: 'Sin respuesta' };
+  $('#p-ordenes').innerHTML = '<div class="tarjeta"><h2>Órdenes enviadas</h2>' + (datos.ordenes.length ? '<table><tr><th>Cuándo</th><th>Timbre</th><th>Orden</th><th>Estado</th><th></th></tr>' +
+    datos.ordenes.map(o => `<tr><td>${fechaHora(o.creadaMs)}</td><td>${esc(nom(o.timbre))}</td><td>${esc(o.metodo)} ${esc(o.ruta)}</td><td><span class="etq ${o.estado === 'hecha' ? 'hecha' : o.estado === 'error' || o.estado === 'perdida' ? 'error' : ''}">${esc(estado[o.estado] || o.estado)}</span> <span class="suave">${esc(o.resultado)}</span></td>
+      <td>${o.estado === 'pendiente' ? `<button class="btn chico" data-cancelar="${esc(o.id)}" type="button">Cancelar</button>` : ''}</td></tr>`).join('') + '</table>' : '<p>Todavía no mandaste órdenes.</p>') + '</div>';
+  document.querySelectorAll('[data-cancelar]').forEach(b => b.onclick = () => guardar({ accion: 'cancelar', id: b.dataset.cancelar }, 'Orden cancelada'));
+}
+function dibujarAjustes() {
+  const c = datos.config, p = $('#p-ajustes');
+  p.innerHTML = `<div class="tarjeta"><h2>Avisos por mail</h2>
+    <p class="suave">Te llega un mail cuando un timbre deja de reportar, vuelve, o informa un error.</p>
+    <div class="fila"><label style="grid-auto-flow:column;align-items:center;justify-content:start"><input type="checkbox" id="chReportes" ${c.reportes ? 'checked' : ''}> Avisos activados</label></div>
+    ${c.mails.map(m => `<div class="mail"><span>${esc(m)}</span><button class="btn chico" data-quitarmail="${esc(m)}" type="button">Quitar</button></div>`).join('') || '<p class="suave">No hay ningún mail cargado: no se manda nada.</p>'}
+    <form id="formMail" class="fila"><label>Agregar un mail<input type="email" id="mailNuevo" required autocomplete="off"></label><button class="btn verde" type="submit">Agregar</button></form></div>
+  <div class="tarjeta"><h2>Contraseña del panel</h2><form id="formClave" class="fila"><label>Contraseña nueva (8 o más)<input type="password" id="claveNueva" minlength="8" required autocomplete="new-password"></label><button class="btn" type="submit">Cambiar</button></form></div>
+  <div class="tarjeta"><h2>Conectar un timbre nuevo</h2><p>En la página del timbre, Ajustes, <b>Conexión remota</b>, cargá:</p>
+    <div class="dato"><div><small>Dirección</small><b style="font-size:.78rem">${esc(url)}</b></div><div><small>Clave de los timbres</small><b><span class="pin" id="claveT" data-v="${esc(c.claveTimbres)}">••••••••</span> <button class="btn chico" id="verClaveT" type="button">ver</button></b></div></div></div>`;
+  $('#chReportes').onchange = e => guardar({ accion: 'config', reportes: e.target.checked }, e.target.checked ? 'Avisos activados' : 'Avisos desactivados');
+  p.querySelectorAll('[data-quitarmail]').forEach(b => b.onclick = () => guardar({ accion: 'config', mails: c.mails.filter(m => m !== b.dataset.quitarmail) }, 'Mail quitado'));
+  $('#formMail').onsubmit = e => { e.preventDefault(); guardar({ accion: 'config', mails: c.mails.concat($('#mailNuevo').value) }, 'Mail agregado'); };
+  $('#formClave').onsubmit = async e => {
+    e.preventDefault(); const n = $('#claveNueva').value;
+    const j = await llamar({ accion: 'clave', nueva: n }); if (!j.ok) return avisar(j.error, true);
+    clave = n; sessionStorage.setItem('kyroClave', n); avisar('Contraseña cambiada'); $('#claveNueva').value = '';
+  };
+  $('#verClaveT').onclick = () => { const s = $('#claveT'); const oculto = s.textContent.startsWith('•'); s.textContent = oculto ? s.dataset.v : '••••••••'; $('#verClaveT').textContent = oculto ? 'ocultar' : 'ver'; };
+}
+
+if (clave && url) refrescar(true).then(() => { if (!datos) mostrarEntrada(); else { $('#entrada').hidden = true; $('#app').hidden = false; } }); else mostrarEntrada();

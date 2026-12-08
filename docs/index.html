@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kyro Timbre · Panel remoto</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<section id="entrada" hidden>
+  <form id="formEntrada" class="tarjeta entrada">
+    <h1>Kyro Timbre</h1>
+    <p class="suave">Panel remoto de los timbres</p>
+    <label id="lblUrl" hidden>Dirección del script de Google<input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+    <label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label>
+    <button class="btn verde" type="submit">Entrar</button>
+    <p id="errEntrada" class="error" role="alert"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="barra">
+    <h1>Kyro Timbre</h1>
+    <span id="actualizado" class="suave"></span>
+    <button id="btnRefrescar" class="btn chico" type="button">Actualizar</button>
+    <button id="btnSalir" class="btn chico" type="button">Salir</button>
+  </header>
+  <nav class="pestanas" role="tablist">
+    <button data-p="timbres" class="on" role="tab">Timbres</button>
+    <button data-p="eventos" role="tab">Errores y eventos</button>
+    <button data-p="ordenes" role="tab">Órdenes</button>
+    <button data-p="ajustes" role="tab">Avisos y claves</button>
+  </nav>
+  <main>
+    <section id="p-timbres"></section>
+    <section id="p-eventos" hidden></section>
+    <section id="p-ordenes" hidden></section>
+    <section id="p-ajustes" hidden></section>
+  </main>
+</div>
+<div id="aviso" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>
