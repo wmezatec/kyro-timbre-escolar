@@ -23,6 +23,15 @@ function hace(ms) {
 function fechaHora(ms) { return ms ? new Date(ms).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; }
 function duracion(seg) { seg = Number(seg) || 0; const d = Math.floor(seg / 86400), h = Math.floor(seg % 86400 / 3600), m = Math.floor(seg % 3600 / 60); return (d ? d + ' d ' : '') + (h ? h + ' h ' : '') + m + ' min'; }
 function luz(t) { const m = (Date.now() - t.ultimoMs) / 60000; return !t.ultimoMs ? 'rojo' : m < 40 ? 'verde' : m < 70 ? 'amar' : 'rojo'; }
+function calidad(rssi) {                       // dBm -> {n: barras 0-4, txt, cls}
+  if (!rssi) return { n: 0, txt: 'Sin dato', cls: '' };
+  if (rssi >= -55) return { n: 4, txt: 'Excelente', cls: 'ok' };
+  if (rssi >= -65) return { n: 3, txt: 'Buena', cls: 'ok' };
+  if (rssi >= -75) return { n: 2, txt: 'Regular', cls: 'med' };
+  if (rssi >= -85) return { n: 1, txt: 'Débil', cls: 'mal' };
+  return { n: 1, txt: 'Muy débil', cls: 'mal' };
+}
+function barras(n) { return '<svg class="barras" viewBox="0 0 22 18" aria-hidden="true">' + [0, 1, 2, 3].map(i => `<rect x="${i * 6}" y="${15 - i * 4.5}" width="4" height="${3 + i * 4.5}" rx="1.5" class="${i < n ? 'on' : ''}"/>`).join('') + '</svg>'; }
 function textoLuz(t) { const l = luz(t); return l === 'verde' ? 'Conectado' : l === 'amar' ? 'Tarda en reportar' : 'Sin conexión'; }
 
 /* ---------- entrada ---------- */
@@ -94,7 +103,10 @@ function dibujarTimbres() {
       <div class="dato">
         <div><small>${ic('chip')}Versión</small><b>${esc(t.version || e.version || '—')}</b></div>
         <div><small>${ic('reloj')}Próximo timbre</small><b>${prox}</b></div>
-        <div><small>${ic('wifi')}Wi-Fi</small><b>${esc(w.ssid || '—')} ${d.rssi ? '(' + d.rssi + ' dBm)' : ''}</b></div>
+        <div><small>${ic('wifi')}Red Wi-Fi${luz(t) === 'rojo' ? ' (última conocida)' : ''}</small><b>${esc(w.ssid || '—')}</b>
+          <span class="sub">${!w.modo ? '' : w.modo === 'red' ? '<i class="punto ok"></i>Conectado a internet' : '<i class="punto mal"></i>Sin Wi-Fi: usa su red propia'}${w.ip ? ' · ' + esc(w.ip) : ''}</span></div>
+        <div class="senal ${calidad(w.modo === 'red' ? d.rssi : 0).cls}"><small>${ic('wifi')}Señal${luz(t) === 'rojo' ? ' (última conocida)' : ''}</small>
+          <b>${w.modo === 'red' && d.rssi ? barras(calidad(d.rssi).n) + calidad(d.rssi).txt : '—'}</b><span class="sub">${w.modo === 'red' && d.rssi ? d.rssi + ' dBm' : ''}</span></div>
         <div><small>${ic('power')}Encendido hace</small><b>${d.uptimeSeg !== undefined ? duracion(d.uptimeSeg) : '—'}</b></div>
         <div><small>${ic('reinicio')}Reinicios · último motivo</small><b>${d.reinicios !== undefined ? d.reinicios + ' · ' + esc(d.ultimoReinicio) : '—'}</b></div>
         <div><small>${ic('reloj')}Reloj (DS3231) · hora</small><b>${e.rtc === undefined ? '—' : (e.rtc ? 'Sí' : 'NO responde') + ' · ' + (e.horaOk ? 'ok' : 'SIN HORA')}</b></div>
@@ -224,8 +236,9 @@ function dibujarAjustes() {
     ${c.mails.map(m => `<div class="mail"><span class="persona"><span class="inicial">${esc(m[0].toUpperCase())}</span>${esc(m)}</span><button class="btn chico" data-quitarmail="${esc(m)}" type="button">Quitar</button></div>`).join('') || '<p class="suave">No hay ningún mail cargado: no se manda nada.</p>'}
     <form id="formMail" class="fila"><label>Agregar un mail<input type="email" id="mailNuevo" required autocomplete="off"></label><button class="btn verde" type="submit">Agregar</button></form></div>
   <div class="tarjeta"><h2>${ic('llave')}Contraseña del panel</h2><form id="formClave" class="fila"><label>Contraseña nueva (8 o más)<input type="password" id="claveNueva" minlength="8" required autocomplete="new-password"></label><button class="btn" type="submit">Cambiar</button></form></div>
-  <div class="tarjeta"><h2>${ic('wifi')}Conectar un timbre nuevo</h2><p>En la página del timbre, Ajustes, <b>Conexión remota</b>, cargá:</p>
-    <div class="dato"><div><small>${ic('wifi')}Dirección</small><b style="font-size:.78rem">${esc(url)}</b></div><div><small>${ic('llave')}Clave de los timbres</small><b><span class="pin" id="claveT" data-v="${esc(c.claveTimbres)}">••••••••</span> <button class="btn chico" id="verClaveT" type="button">ver</button></b></div></div></div>`;
+  <div class="tarjeta"><h2>${ic('wifi')}Conectar un timbre nuevo</h2><p>En la página del timbre, Ajustes, <b>Conexión remota</b>, cargá estos dos datos (son los mismos para todos los timbres):</p>
+    <label>Dirección del script de Google<span class="copia"><input id="cpUrl" readonly value="${esc(url)}"><button class="btn chico" data-copiar="cpUrl" type="button">${ic('copiar')}Copiar</button></span></label>
+    <label>Clave de los timbres<span class="copia"><input id="cpClave" type="password" readonly value="${esc(c.claveTimbres)}"><button class="btn chico" id="verClaveT" type="button">Ver</button><button class="btn chico" data-copiar="cpClave" type="button">${ic('copiar')}Copiar</button></span></label></div>`;
   $('#chReportes').onchange = e => guardar({ accion: 'config', reportes: e.target.checked }, e.target.checked ? 'Avisos activados' : 'Avisos desactivados');
   p.querySelectorAll('[data-quitarmail]').forEach(b => b.onclick = () => guardar({ accion: 'config', mails: c.mails.filter(m => m !== b.dataset.quitarmail) }, 'Mail quitado'));
   $('#formMail').onsubmit = e => { e.preventDefault(); guardar({ accion: 'config', mails: c.mails.concat($('#mailNuevo').value) }, 'Mail agregado'); };
@@ -234,7 +247,10 @@ function dibujarAjustes() {
     const j = await llamar({ accion: 'clave', nueva: n }); if (!j.ok) return avisar(j.error, true);
     clave = n; guardarClave(!!localStorage.getItem('kyroRecordar')); avisar('Contraseña cambiada'); $('#claveNueva').value = '';
   };
-  $('#verClaveT').onclick = () => { const s = $('#claveT'); const oculto = s.textContent.startsWith('•'); s.textContent = oculto ? s.dataset.v : '••••••••'; $('#verClaveT').textContent = oculto ? 'ocultar' : 'ver'; };
+  $('#verClaveT').onclick = () => { const i = $('#cpClave'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; $('#verClaveT').textContent = ver ? 'Ocultar' : 'Ver'; };
+  p.querySelectorAll('[data-copiar]').forEach(b => b.onclick = async () => {
+    const i = $('#' + b.dataset.copiar); try { await navigator.clipboard.writeText(i.value); avisar('Copiado'); } catch (x) { i.type = 'text'; i.select(); avisar('Seleccionado: copialo con Ctrl+C'); }
+  });
 }
 
 if (clave && url) refrescar(true).then(() => { if (!datos) mostrarEntrada(); else { $('#entrada').hidden = true; $('#app').hidden = false; } }); else mostrarEntrada();

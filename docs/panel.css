@@ -163,3 +163,14 @@ th { font-size: .75rem; text-transform: uppercase; color: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (min-width: 900px) { main .actualizado { display: none; } }
+
+/* campos de solo lectura con botón de copiar, y señal Wi-Fi */
+.copia { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.copia input { flex: 1 1 200px; width: auto; text-overflow: ellipsis; }
+.dato .sub { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 600; font-size: .82rem; margin-top: 2px; }
+.dato .senal b { display: flex; align-items: center; gap: 8px; }
+.punto { width: 10px; height: 10px; border-radius: 50%; background: #aaa; box-shadow: 1.5px 1.5px 0 var(--ink); flex: none; }
+.punto.ok { background: #6fd08c; } .punto.mal { background: var(--red); }
+.barras { width: 26px; height: 21px; flex: none; }
+.barras rect { fill: rgba(22, 19, 15, .18); }
+.senal.ok .barras rect.on { fill: var(--green); } .senal.med .barras rect.on { fill: #e0a800; } .senal.mal .barras rect.on { fill: var(--red); }
