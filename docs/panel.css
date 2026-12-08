@@ -174,3 +174,38 @@ th { font-size: .75rem; text-transform: uppercase; color: var(--muted); }
 .barras { width: 26px; height: 21px; flex: none; }
 .barras rect { fill: rgba(22, 19, 15, .18); }
 .senal.ok .barras rect.on { fill: var(--green); } .senal.med .barras rect.on { fill: #e0a800; } .senal.mal .barras rect.on { fill: var(--red); }
+
+/* calendario y plantillas (copiado del estilo de la página del timbre) */
+.pil { padding: 5px 14px; border-radius: 999px; background: var(--card); box-shadow: 2px 2px 0 var(--ink); font-weight: 700; font-size: .85rem; transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .15s ease; }
+.pil:active { transform: translate(2px, 2px); box-shadow: var(--lift-lo); }
+.pil.on { background: var(--ink); color: var(--card); }
+.sugerencias { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 4px 4px 0; margin: 6px 0; }
+.mes-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 4px 6px 0; }
+.mes-nav b { font-size: 1.1rem; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding-right: 4px; }
+.cal-cab { text-align: center; font-weight: 800; font-size: .8rem; color: var(--muted); padding: 2px 0; }
+.cal-dia { height: 44px; min-width: 0; padding: 0; border-radius: 12px; background: transparent; font-weight: 700; font-size: .95rem; transition: transform .2s cubic-bezier(.34, 1.56, .64, 1); }
+.cal-dia:hover { background: rgba(43, 107, 88, .12); }
+.cal-dia:active { transform: translate(2px, 2px); }
+.cal-dia.finde { color: var(--muted); }
+.cal-dia.fer { background: var(--yel); color: var(--ink); box-shadow: 2px 2px 0 var(--ink); font-weight: 800; }
+.cal-dia.fer-off { background: var(--paper); box-shadow: var(--inset); }
+.cal-dia.man-no { background: var(--red); color: var(--card); box-shadow: 2px 2px 0 var(--ink); font-weight: 800; }
+.cal-dia.man-si { background: var(--green); color: var(--card); box-shadow: 2px 2px 0 var(--ink); font-weight: 800; }
+.cal-dia.hoy { background: var(--ink); color: var(--card); box-shadow: 2px 2px 0 var(--red); }
+.cal-dia.sel { background: var(--blue); color: var(--card); box-shadow: 2px 2px 0 var(--ink); }
+.leyenda-cal { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.ley { padding: 2px 12px; border-radius: 999px; font-weight: 700; font-size: .78rem; box-shadow: 2px 2px 0 var(--ink); background: var(--card); }
+.ley.fer { background: var(--yel); } .ley.hoy { background: var(--ink); color: var(--card); } .ley.man-no { background: var(--red); color: var(--card); } .ley.man-si { background: var(--green); color: var(--card); }
+.lista-fer { list-style: none; margin: 0; padding: 0 4px 4px 0; display: grid; gap: 10px; }
+.lista-fer li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "f t b" "m t b"; gap: 2px 10px; align-items: center; min-width: 0; }
+.lista-fer .f { grid-area: f; font-weight: 800; } .lista-fer .m { grid-area: m; color: var(--muted); font-weight: 600; font-size: .9rem; min-width: 0; }
+.lista-fer .etq { grid-area: t; } .lista-fer .btn { grid-area: b; }
+.dia-sel { grid-template-columns: 1fr 1fr; }
+.clave-caja { position: relative; } .clave-caja input { padding-right: 52px; }
+.ojo { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border-radius: 50%; background: transparent; display: grid; place-items: center; }
+.ojo .ic { width: 20px; height: 20px; }
+
+.pils { display: flex; gap: 10px; flex-wrap: wrap; }
+.mes-nav .btn { min-width: 44px; font-size: 1.4rem; line-height: 1; padding: 0 12px; }
+.linea { margin: 6px 0; font-weight: 600; }

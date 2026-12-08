@@ -28,7 +28,7 @@ const MAX_EVENTOS = 500, MAX_ORDENES = 200;
 const ORDENES_PERMITIDAS = {
   'PUT /horarios': 1, 'PUT /ajustes': 1, 'POST /manual': 1, 'POST /tocar': 1, 'POST /emergencia': 1, 'POST /parar': 1, 'POST /feriado': 1,
   'POST /hora': 1, 'POST /wifi': 1, 'POST /pin': 1, 'PUT /calendario': 1, 'POST /calendario/dia': 1, 'POST /calendario/rango': 1,
-  'POST /calendario/borrar': 1, 'POST /calendario/actualizar': 1, 'POST /actualizacion/instalar': 1, 'POST /reiniciar': 1,
+  'POST /calendario/borrar': 1, 'POST /calendario/actualizar': 1, 'POST /actualizacion/instalar': 1, 'POST /actualizacion/buscar': 1, 'POST /reiniciar': 1, 'PUT /nombre': 1,
 };
 
 /* ---------- utilidades ---------- */
