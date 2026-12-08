@@ -22,7 +22,7 @@ const HOJAS = {
   Config: ['clave', 'valor'],
 };
 const SIN_REPORTE_MIN = 70;          // el timbre reporta cada 30 min: pasados 70 está caído o sin internet
-const ORDEN_SIN_RESPUESTA_MIN = 120; // una orden enviada que no contesta en 2 h se da por perdida
+const ORDEN_SIN_RESPUESTA_MIN = 15; // una orden entregada al timbre que no contesta en 15 min se da por perdida
 const MAX_EVENTOS = 500, MAX_ORDENES = 200;
 // Lo único que se puede mandar al timbre (el timbre lo vuelve a comprobar). "metodo ruta" -> true
 const ORDENES_PERMITIDAS = {
@@ -117,7 +117,7 @@ function contactoTimbre_(b) {
     const salida = [];
     ordenes.filter(o => o.timbre === id && o.estado === 'pendiente').slice(0, 3).forEach(o => {
       salida.push({ o: o.id, m: o.metodo, r: o.ruta, c: o.cuerpo ? JSON.parse(o.cuerpo) : null });
-      o.estado = 'enviada'; escribirFila_('Ordenes', o._fila, o);
+      o.estado = 'enviada'; o.cerradaMs = ahora; escribirFila_('Ordenes', o._fila, o);        // mientras está enviada, cerradaMs guarda cuándo se entregó
     });
     return { ok: true, ordenes: salida, ahoraMs: ahora };
   } finally { lock.releaseLock(); }
@@ -142,7 +142,7 @@ function revisar() {
       }
     });
     filas_('Ordenes').forEach(o => {
-      if (o.estado === 'enviada' && (ahora - Number(o.creadaMs)) / 60000 > ORDEN_SIN_RESPUESTA_MIN) { o.estado = 'perdida'; o.cerradaMs = ahora; escribirFila_('Ordenes', o._fila, o); }
+      if (o.estado === 'enviada' && (ahora - Number(o.cerradaMs || o.creadaMs)) / 60000 > ORDEN_SIN_RESPUESTA_MIN) { o.estado = 'perdida'; o.cerradaMs = ahora; escribirFila_('Ordenes', o._fila, o); }
     });
     recortar_('Eventos', MAX_EVENTOS); recortar_('Ordenes', MAX_ORDENES);
   } finally { lock.releaseLock(); }

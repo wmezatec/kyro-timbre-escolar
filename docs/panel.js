@@ -74,13 +74,15 @@ function editando() {
   return !!document.querySelector('#p-timbres details[open]') || (a && /INPUT|SELECT/.test(a.tagName) && !$('#app').hidden && a.closest('main'));
 }
 setInterval(() => refrescar(false), 60000);
-setInterval(() => { if (datos && datos.ordenes && datos.ordenes.some(o => o.estado === 'pendiente' || o.estado === 'enviada')) refrescar(false); }, 10000);   // con órdenes en camino se mira más seguido
+setInterval(() => { if (datos && datos.ordenes && datos.ordenes.some(ordenViva)) refrescar(false); }, 10000);   // con órdenes en camino se mira más seguido
 setInterval(() => tickCuentas(), 1000);
 
 /* ---------- cuenta regresiva de las órdenes ---------- */
 // El timbre mira órdenes cada 5 min, así que la próxima consulta cae unos 5 min después de su último contacto: eso da una cuenta aproximada.
 const CICLO_MS = 5 * 60000;
-function enCamino(id) { return datos.ordenes.filter(o => o.timbre === id && (o.estado === 'pendiente' || o.estado === 'enviada')); }
+// una orden "enviada" que no contestó en 3 min no se muestra como en camino (el script la da por perdida a los 15 min)
+function ordenViva(o) { if (o.estado === 'pendiente') return true; if (o.estado !== 'enviada') return false; const ahora = datos.ahoraMs + (Date.now() - datos._local); return o.cerradaMs && ahora - Number(o.cerradaMs) < 3 * 60000; }
+function enCamino(id) { return datos.ordenes.filter(o => o.timbre === id && ordenViva(o)); }
 function textoCuenta(t) {
   const lista = enCamino(t.id); if (!lista.length) return '';
   if (lista.every(o => o.estado === 'enviada')) return 'El timbre ya la recibió: la está cumpliendo…';
@@ -114,7 +116,7 @@ function dibujarTimbres() {
   const abiertos = {}; p.querySelectorAll('article').forEach(a => { abiertos[a.dataset.id] = [...a.querySelectorAll('details')].map(d => d.open); });
   if (vistaTimbre && !datos.timbres.some(x => x.id === vistaTimbre)) vistaTimbre = null;
   p.innerHTML = (vistaTimbre ? '<button type="button" class="btn chico volver" data-volver>← Volver a los timbres</button>' : '') + datos.timbres.filter(t => t.id === vistaTimbre).map(t => {
-    const e = (t.datos && t.datos.estado) || {}, d = e.diag || {}, w = e.wifi || {}, pend = datos.ordenes.filter(o => o.timbre === t.id && (o.estado === 'pendiente' || o.estado === 'enviada')).length;
+    const e = (t.datos && t.datos.estado) || {}, d = e.diag || {}, w = e.wifi || {}, pend = enCamino(t.id).length;
     const prox = e.proximo ? e.proximo.hora + ' · ' + esc(e.proximo.etiqueta) : '—';
     return `<article class="tarjeta timbre ${colapsado ? 'colapsada' : ''}" data-id="${esc(t.id)}">
       <div class="cab" data-colapsar title="Tocá para recoger o abrir"><span class="luz ${luz(t)}" title="${textoLuz(t)}"></span><h2>${esc(t.nombre)}</h2><span class="etq">${textoLuz(t)}</span>
