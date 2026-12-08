@@ -912,7 +912,22 @@ $('#dlg-pin form').addEventListener('submit', async (ev) => {
   } catch (e) { if (!e.cancelado) $('#pn-error').textContent = e.message; }
 });
 
-$('#btn-diag').addEventListener('click', () => { renderDiag(); $('#dlg-diag').showModal(); });
+async function cargarEventos() {
+  const ul = $('#dg-eventos');
+  try {
+    const r = await llamar('GET', '/eventos');
+    if (!r.eventos.length) { ul.innerHTML = '<li class="vacio">Todavía no hay nada para mostrar.</li>'; return; }
+    ul.replaceChildren(...r.eventos.map((e) => {
+      const li = document.createElement('li'); li.className = e.n;
+      const cuando = e.ms ? new Date(e.ms).toLocaleString('es-AR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'hace ' + tiempoLargo(e.haceSeg);
+      const hora = document.createElement('span'); hora.className = 'cuando'; hora.textContent = cuando;
+      const tx = document.createElement('span'); tx.textContent = e.t;
+      const et = document.createElement('b'); et.className = 'nivel'; et.textContent = e.n === 'error' ? 'Error' : e.n === 'aviso' ? 'Aviso' : 'Info';
+      li.append(et, hora, tx); return li;
+    }));
+  } catch (e) { ul.innerHTML = '<li class="vacio">No se pudieron leer los eventos.</li>'; }
+}
+$('#btn-diag').addEventListener('click', () => { renderDiag(); $('#dg-eventos').innerHTML = '<li class="vacio">Cargando…</li>'; cargarEventos(); $('#dlg-diag').showModal(); });
 
 /* ---------- pantalla de PIN ---------- */
 let pinTxt = '', pinOcupado = false, pinTimer = 0, pinHasta = 0;

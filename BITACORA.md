@@ -134,6 +134,10 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - Solución: compilar con `-DKYRO_RELE_TRANSISTOR` (activo = alto, apagado = pin en bajo; ya estaba en el código). Comando en `AGENTS.md`. Probado en la placa: el relé hace clic y anda. **Toda release publicada tiene que compilarse con esa opción**, si no el relé de estos aparatos no responde.
 - Las 8 tandas de la PC se corren sin esa opción (prueban la lógica de nivel bajo); la rama de nivel alto solo se probó en la placa.
 
+**2026-12-08 — Errores y eventos en la página del timbre**
+- Ruta nueva `GET /api/eventos` (con PIN): los últimos 30 eventos del aparato (arranque y motivo del reinicio, Wi-Fi caída, actualización fallida o completada, feriados que no se pudieron bajar, fallas del panel remoto, órdenes del panel cumplidas o fallidas), del más nuevo al más viejo, con fecha y hora si hay hora. Viven en memoria: se pierden al reiniciar (queda el de arranque). Son los mismos que se mandan al panel, pero no se borran al entregarlos.
+- Página: la ventana "Ver diagnóstico y eventos" (Ajustes) ahora lista los eventos con etiqueta Error / Aviso / Info. Simulador con la misma ruta. T8 prueba el tope de 30, el orden y que pide PIN. Grabado y leído en la placa.
+
 **Vinilo de la tapa (`simulador/vinilo.svg`)**
 - Tapa de la caja parada: 150 × 197 mm; el vinilo queda 3 mm adentro del borde (144 × 191, esquinas de 4 mm) y todo lo impreso a 2,2 mm o más del corte. Mismas coordenadas que `placas.html` (1 unidad = 1 mm): ventana 34 × 19 con centro a 42 mm del borde de arriba; botones Ø32 en (38,1 ; 120), (111,9 ; 120) y (75 ; 168) vistos desde afuera.
 - Márgenes con aire: agujero del vinilo para la pantalla de 36 × 21 (1 mm de aire por lado, marco negro de 42 × 27 alrededor); agujeros de botón de Ø42 (la brida de un botón arcade de 32 mm suele ser menor: **medir la brida real antes de cortar**); anillos de color de Ø45 alrededor de cada botón; los 4 tornillos quedan tapados, con una cruz impresa para ubicarlos.

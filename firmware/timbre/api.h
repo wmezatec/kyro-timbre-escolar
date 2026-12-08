@@ -259,6 +259,17 @@ void subirBinTrozo() {
   } else if (u.status == UPLOAD_FILE_ABORTED) { Update.abort(); GuardiaE g; upd.activo = false; }
 }
 
+/* ---------- errores y eventos (la ventana "Diagnóstico" de la página) ---------- */
+void apiEventos() {
+  JsonDocument d; JsonArray a = d["eventos"].to<JsonArray>();
+  BLOQUEAR();
+  for (int i = nReg - 1; i >= 0; i--) {                                  // del más nuevo al más viejo
+    JsonObject o = a.add<JsonObject>(); if (registro[i].ms) o["ms"] = registro[i].ms; else o["ms"] = nullptr;
+    o["haceSeg"] = (int64_t)(millis() / 1000) - registro[i].seg; o["n"] = registro[i].n; o["t"] = registro[i].t;
+  }
+  SOLTAR(); enviarJson(200, d);
+}
+
 /* ---------- nombre y conexión remota ---------- */
 void apiNombre(HTTPMethod m) {
   if (m == HTTP_PUT) {
@@ -372,6 +383,7 @@ void apiDespachar(HTTPMethod m, const String& ruta) {
   if (ruta == "/horarios" && m == HTTP_PUT) return apiHorariosPut();
   if (ruta == "/ajustes" && m == HTTP_GET) return apiAjustesGet();
   if (ruta == "/ajustes" && m == HTTP_PUT) return apiAjustesPut();
+  if (ruta == "/eventos" && m == HTTP_GET) return apiEventos();
   if (ruta == "/nombre" && (m == HTTP_GET || m == HTTP_PUT)) return apiNombre(m);
   if (ruta == "/remoto" && (m == HTTP_GET || m == HTTP_PUT)) return apiRemoto(m);
   if (ruta.startsWith("/calendario")) return apiCalendario(m, ruta);

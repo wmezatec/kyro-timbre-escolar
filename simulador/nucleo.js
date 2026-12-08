@@ -181,6 +181,9 @@
   /* ---- diagnóstico (valores verosímiles) ---- */
   const KEY_REI = 'kyro-timbre-sim-reinicios';
   let reinicios = 1, ultimoReinicio = 'Encendido', t0Arranque = performance.now();
+  const eventosSim = [];                                                        // los últimos eventos que muestra la ventana de diagnóstico
+  const ev = (n, txt) => { eventosSim.push({ ms: simAhora(), t: performance.now(), n, txt }); if (eventosSim.length > 30) eventosSim.shift(); };
+  ev('info', 'Arranque ' + VERSION + ': Encendido');
   try { reinicios = (Number(root.localStorage.getItem(KEY_REI)) || 0) + 1; root.localStorage.setItem(KEY_REI, String(reinicios)); } catch (e) { /* nada */ }
   function diag() {
     const s = performance.now() / 1000;
@@ -310,6 +313,7 @@
         return R(200, { ok: true });
       }
       case 'GET /ajustes': return R(200, Object.assign({}, S.ajustes, { nombre: S.nombre }));
+      case 'GET /eventos': return R(200, { eventos: eventosSim.slice().reverse().map((e) => ({ ms: e.ms, haceSeg: Math.floor((performance.now() - e.t) / 1000), n: e.n, t: e.txt })) });
       case 'GET /nombre': return R(200, { nombre: S.nombre });
       case 'PUT /nombre': {
         const n = String(c.nombre || '').trim();
@@ -331,7 +335,7 @@
         if (actual) return R(409, { error: 'Ya está sonando' });
         iniciar(c.timbre ? 'timbre' : 'prueba', 'Remoto', [{ on: true, ms: n * 1000 }]); log(`${c.timbre ? 'Suena el timbre' : 'Suena el buzzer'} ${n} s (orden remota)`); return R(200, { ok: true });
       }
-      case 'POST /reiniciar': log('Reinicio pedido por orden remota'); reinicios++; ultimoReinicio = 'Reinicio programado'; t0Arranque = performance.now(); return R(200, { ok: true });
+      case 'POST /reiniciar': log('Reinicio pedido por orden remota'); ev('info', 'Arranque ' + VERSION + ': Reinicio programado'); reinicios++; ultimoReinicio = 'Reinicio programado'; t0Arranque = performance.now(); return R(200, { ok: true });
       case 'PUT /ajustes':
         if (!(c.duracionSeg >= 1 && c.duracionSeg <= 60)) return R(422, { error: 'El timbre puede sonar de 1 a 60 segundos' });
         if (!(c.emergenciaSeg >= 180 && c.emergenciaSeg <= 2100)) return R(422, { error: 'La emergencia va de 3 a 35 minutos' });
@@ -436,7 +440,7 @@
         const queda = !silencio(); fijarFeriadoHoy(queda);
         log(queda ? 'Botón de feriado: hoy no suena' : S.suenaHoy ? 'Botón de feriado: hoy suena igual (se anuló el feriado)' : 'Botón de feriado: hoy suena normal');
       },
-      cortarLuz: () => { parar(); hw.horaManual = false; upd = null; log('Se cortó la luz y volvió: el timbre arrancó de cero'); reinicios++; ultimoReinicio = 'Baja tensión'; t0Arranque = performance.now(); },
+      cortarLuz: () => { parar(); hw.horaManual = false; upd = null; log('Se cortó la luz y volvió: el timbre arrancó de cero'); ev('error', 'Arranque ' + VERSION + ': Baja tensión'); reinicios++; ultimoReinicio = 'Baja tensión'; t0Arranque = performance.now(); },
     },
     actualizarFeriados,
     reiniciarTodo: () => { try { root.localStorage.removeItem(KEY); root.localStorage.removeItem(KEY_FER); } catch (e) { /* nada */ } },

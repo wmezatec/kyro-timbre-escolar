@@ -98,6 +98,16 @@ int main() {
   for (int i = 0; i < 80; i++) { Feriado& x = fer[nFer++]; snprintf(x.fecha, 11, "2025-%02d-%02d", 1 + i / 28, 1 + i % 28); copiar(x.nombre, 56, "Un feriado con un nombre bastante largo para probar"); copiar(x.tipo, 16, "inamovible"); }
   for (int i = 0; i < 400; i += 2) { char f[11]; fechaDeDias(diasDe("2025-08-01") + i, f); ponerManual(f, 1 + i % 3 % 2, "Motivo de cuarenta letras para probar tamano"); }
   { JsonDocument d; armarInforme(d, true); std::string s; serializeJson(d, s); printf("  reporte del peor caso: %zu bytes\n", s.size()); CHECK(s.size() < 30000 && !d.overflowed(), "el reporte del peor caso es demasiado grande (%zu bytes)", s.size()); }
+  // --- G) errores y eventos para la página ---
+  reiniciarTodo(); ponerHora(utcDe(2025, 6, 16, 9, 0, 0));
+  evento("error", "Primero"); avanzar(5000); evento("aviso", "Segundo"); for (int i = 0; i < 40; i++) evento("info", "Relleno %d", i);
+  CHECK(llamar(HTTP_GET, "/eventos") == 200, "GET /eventos");
+  { JsonDocument d; CHECK(!deserializeJson(d, server.resp), "JSON válido"); JsonArray a = d["eventos"]; CHECK(a.size() == 30, "guarda los últimos 30 (%d)", (int)a.size());
+    CHECK(!strcmp(a[0]["t"] | "", "Relleno 39") && !strcmp(a[0]["n"] | "", "info") && !strcmp(a[29]["t"] | "", "Relleno 10"), "del más nuevo al más viejo; los primeros se descartan");
+    CHECK((a[0]["ms"] | (int64_t)0) > 1000000000000LL && a[0]["haceSeg"].is<int>(), "con hora y cuánto hace"); }
+  reiniciarTodo(); evento("error", "x"); CHECK(nReg == 1 && nEv == 1, "cada evento va al registro de la página y a la cola del panel");
+  informeEntregado(); nEv = 0; CHECK(nReg == 1, "entregar al panel no borra el registro de la página");
+  { server.tokenHdr = "mal"; CHECK(llamar(HTTP_GET, "/eventos") == 401, "sin PIN no se ven los eventos"); server.tokenHdr = tokenValido().c_str(); }
   printf("  %d comprobaciones, %d fallas\n", g_ok, g_fallas);
   return g_fallas ? 1 : 0;
 }

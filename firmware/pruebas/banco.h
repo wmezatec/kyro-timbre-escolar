@@ -5,7 +5,7 @@
 static int g_fallas = 0, g_ok = 0;
 #define CHECK(c, ...) do { if (c) g_ok++; else { g_fallas++; if (g_fallas <= 40) { printf("  FALLA %s:%d  ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 static void reiniciarTodo() {
-  nHor = 0; nMan = 0; nFer = 0; memset(horarios, 0, sizeof horarios); duracionSeg = 8; emergenciaSeg = 180; autoActualizar = true; feriadoWeb = false; feriadoWebDia[0] = 0; suenaHoy = false; suenaHoyDia[0] = 0; nombreTimbre[0] = 0; calNac = true; remotoUrl = ""; remotoClave = ""; remotoOn = false; nEv = 0; resultados.clear(); versionPedida = ""; reiniciarEn = 0;
+  nHor = 0; nMan = 0; nFer = 0; memset(horarios, 0, sizeof horarios); duracionSeg = 8; emergenciaSeg = 180; autoActualizar = true; feriadoWeb = false; feriadoWebDia[0] = 0; suenaHoy = false; suenaHoyDia[0] = 0; nombreTimbre[0] = 0; calNac = true; remotoUrl = ""; remotoClave = ""; remotoOn = false; nEv = 0; nReg = 0; resultados.clear(); versionPedida = ""; reiniciarEn = 0;
   toque.tipo = T_NADA; toque.etiqueta[0] = 0; rele = false; upd.activo = false; horaFijada = false; lastMin = 0; emHold = false; emPasos = 0;
   memset(g_pin_in, 0, sizeof g_pin_in); memset(g_pin_out, 0, sizeof g_pin_out); memset(g_pin_mode, 0, sizeof g_pin_mode);
   for (int p : {26, 32, 33, 25}) g_pin_in[p] = HIGH;  // botones sueltos (resistencia a +V)

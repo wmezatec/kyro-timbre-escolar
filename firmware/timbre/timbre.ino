@@ -201,9 +201,14 @@ const char* textoReinicio(esp_reset_reason_t r) {
 /* ---------- conexión remota (panel en internet) ---------- */
 String remotoUrl, remotoClave; bool remotoOn = false; volatile bool remotoYa = false;       // dirección del script de Google, clave de los timbres, si está encendida
 struct Evento { char n[7]; char t[100]; };                                                    // lo que se le avisa al panel: error, aviso o info
-Evento eventos[8]; int nEv = 0;
+Evento eventos[8]; int nEv = 0;                                                               // los que faltan entregar al panel
+struct Registro { int64_t ms; uint32_t seg; char n[7]; char t[100]; };                        // los últimos 30, para verlos en la página del timbre (se pierden al reiniciar)
+Registro registro[30]; int nReg = 0;
 void evento(const char* nivel, const char* fmt, ...) {
   BLOQUEAR();
+  if (nReg >= 30) { memmove(registro, registro + 1, sizeof(Registro) * 29); nReg = 29; }
+  { Registro& r = registro[nReg++]; r.ms = horaFijada ? (int64_t)time(nullptr) * 1000 : 0; r.seg = millis() / 1000; copiar(r.n, sizeof r.n, nivel);
+    va_list b; va_start(b, fmt); vsnprintf(r.t, sizeof r.t, fmt, b); va_end(b); }
   if (nEv >= 8) { memmove(eventos, eventos + 1, sizeof(Evento) * 7); nEv = 7; }
   copiar(eventos[nEv].n, sizeof eventos[nEv].n, nivel);
   va_list a; va_start(a, fmt); vsnprintf(eventos[nEv].t, sizeof eventos[nEv].t, fmt, a); va_end(a); nEv++;
@@ -536,7 +541,7 @@ bool bajarFeriados(String& error) {
     SOLTAR(); logf("Feriados %d bajados de internet (%d)", a, n);
   }
   if (ok) { ferActualizadoMs = (int64_t)time(nullptr) * 1000; ferError = ""; guardarFeriados(); }
-  else ferError = "No se pudo consultar";
+  else { if (!ferError.length()) evento("aviso", "No se pudieron bajar los feriados de internet: se reintenta solo"); ferError = "No se pudo consultar"; }
   error = ok ? "" : "No se pudieron bajar los feriados. Reintenta solo.";
   return ok;
 }
@@ -664,6 +669,7 @@ void tareaOrdenes(void*) {
           guardarResultado(o, c > 0 ? c : 504, c > 0 ? resumenRespuesta(c, resp) : String("El timbre no pudo cumplir la orden"));
         }
         logf("Orden remota %s %s -> %d", o.metodo.c_str(), o.ruta.c_str(), c);
+        evento(c == 200 ? "info" : "aviso", "Orden del panel %s %s: %s", o.metodo.c_str(), o.ruta.c_str(), c == 200 ? "hecha" : resumenRespuesta(c, resp).c_str());
       }
       pedirCompleto = true; proxContacto = millis() + 4000; ejecutandoOrdenes = false;     // avisa pronto el resultado y cómo quedó el timbre
     }
@@ -692,6 +698,7 @@ void tareaRed(void*) {
         else {                                         // reintenta cada vez más espaciado: 5, 10, 20, 40 y 60 min
           if (remotoFallos < 250) remotoFallos++;
           proxContacto = millis() + (uint32_t)min(60, 5 << min((int)remotoFallos - 1, 4)) * 60000UL; logf("Panel remoto: %s", error.c_str());
+          if (remotoFallos == 1 || remotoFallos == 5) evento("aviso", "Panel remoto: %s", error.c_str());
         }
       }
       else if (j == J_INSTALAR) {
