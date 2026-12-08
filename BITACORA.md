@@ -129,6 +129,11 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - Vinilo de la tapa: `simulador/vinilo.svg` (ver abajo).
 - Pendiente de comprobar con el aparato armado: el botón amarillo dio "apretados" falsos con la placa sin botones (ruido del pin 25).
 
+**2026-12-08 — El relé no hacía clic (módulo de nivel alto)**
+- Síntoma: "Hacer sonar" con `timbre:true` dejaba el estado en relé activo, pero el LED verde del módulo no se prendía (el rojo, de corriente, sí) ni con un programa mínimo de prueba. El usuario comprobó que al llevar el IN al positivo el relé se pegaba y la emergencia daba los golpes al revés: el módulo se activa con el pin en alto y **no tiene puente H/L**.
+- Solución: compilar con `-DKYRO_RELE_TRANSISTOR` (activo = alto, apagado = pin en bajo; ya estaba en el código). Comando en `AGENTS.md`. Probado en la placa: el relé hace clic y anda. **Toda release publicada tiene que compilarse con esa opción**, si no el relé de estos aparatos no responde.
+- Las 8 tandas de la PC se corren sin esa opción (prueban la lógica de nivel bajo); la rama de nivel alto solo se probó en la placa.
+
 **Vinilo de la tapa (`simulador/vinilo.svg`)**
 - Tapa de la caja parada: 150 × 197 mm; el vinilo queda 3 mm adentro del borde (144 × 191, esquinas de 4 mm) y todo lo impreso a 2,2 mm o más del corte. Mismas coordenadas que `placas.html` (1 unidad = 1 mm): ventana 34 × 19 con centro a 42 mm del borde de arriba; botones Ø32 en (38,1 ; 120), (111,9 ; 120) y (75 ; 168) vistos desde afuera.
 - Márgenes con aire: agujero del vinilo para la pantalla de 36 × 21 (1 mm de aire por lado, marco negro de 42 × 27 alrededor); agujeros de botón de Ø42 (la brida de un botón arcade de 32 mm suele ser menor: **medir la brida real antes de cortar**); anillos de color de Ø45 alrededor de cada botón; los 4 tornillos quedan tapados, con una cruz impresa para ubicarlos.
