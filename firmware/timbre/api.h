@@ -9,17 +9,16 @@ void enviarOk() { server.send(200, "application/json", "{\"ok\":true}"); }
 bool autorizado();
 bool leerCuerpo(JsonDocument& d) { return !deserializeJson(d, server.arg("plain")); }
 
-const char* nombreTipo(Tipo t) { return t == T_TIMBRE ? "timbre" : t == T_MANUAL ? "manual" : t == T_EMERG ? "emergencia" : "aviso"; }
+const char* nombreTipo(Tipo t) { return t == T_TIMBRE ? "timbre" : t == T_MANUAL ? "manual" : t == T_EMERG ? "emergencia" : t == T_BUZZER ? "prueba" : "aviso"; }
 
-void apiEstado() {
-  JsonDocument d;
-  d["version"] = VERSION;
+void armarEstado(JsonObject d) {
+  d["version"] = VERSION; d["nombre"] = nombreTimbre;
   if (horaFijada) d["ahoraMs"] = ahoraMs(); else d["ahoraMs"] = nullptr;
   d["tzMin"] = TZ_SEG / 60; d["horaOk"] = horaFijada; d["horaInternet"] = horaPorInternet; d["rtc"] = rtcPresente;
   JsonObject w = d["wifi"].to<JsonObject>();
   if (wifiRed()) { w["modo"] = "red"; w["ssid"] = WiFi.SSID(); } else { w["modo"] = "ap"; w["ssid"] = "Kyro-Timbre"; }
   w["ip"] = ipActual();
-  d["feriadoWeb"] = feriadoWeb; d["silencio"] = silencioAhora();
+  d["feriadoWeb"] = feriadoWeb; d["suenaHoy"] = suenaHoy; d["silencio"] = silencioAhora();
   DiaInfo r; char h[11]; hoyTxt(h);
   if (horaFijada && infoDia(h, r)) { JsonObject o = d["feriadoHoy"].to<JsonObject>(); o["motivo"] = r.motivo; o["origen"] = r.manual ? "manual" : "nac"; o["silencio"] = r.silencio; }
   else d["feriadoHoy"] = nullptr;
@@ -33,17 +32,16 @@ void apiEstado() {
   if (horaFijada && proximo(p)) { JsonObject o = d["proximo"].to<JsonObject>(); o["hora"] = p.hora; o["etiqueta"] = p.etiqueta; o["dia"] = p.dia; o["dow"] = p.dow; o["enSeg"] = p.enSeg; }
   else d["proximo"] = nullptr;
   if (upd.activo) { JsonObject o = d["update"].to<JsonObject>(); o["fase"] = upd.fase; o["pct"] = upd.pct; } else d["update"] = nullptr;
-  enviarJson(200, d);
 }
+void apiEstado() { JsonDocument d; armarEstado(d.to<JsonObject>()); enviarJson(200, d); }
 
-void apiHorariosGet() {
-  JsonDocument d; JsonArray a = d.to<JsonArray>();
+void llenarHorarios(JsonArray a) {
   for (int i = 0; i < nHor; i++) {
     JsonObject o = a.add<JsonObject>(); o["id"] = horarios[i].id; o["hora"] = horarios[i].hora; o["etiqueta"] = horarios[i].etiqueta; o["activo"] = horarios[i].activo;
     JsonArray ds = o["dias"].to<JsonArray>(); for (int k = 0; k < 7; k++) if (horarios[i].dias & (1 << k)) ds.add(k + 1);
   }
-  enviarJson(200, d);
 }
+void apiHorariosGet() { JsonDocument d; llenarHorarios(d.to<JsonArray>()); enviarJson(200, d); }
 void apiHorariosPut() {
   JsonDocument c; if (!leerCuerpo(c) || !c.is<JsonArray>()) return enviarError(400, "Formato inválido");
   JsonArray a = c.as<JsonArray>();
@@ -62,11 +60,12 @@ void apiHorariosPut() {
   memcpy(horarios, nuevos, sizeof(Horario) * n); nHor = n; guardarHorarios(); logf("Horarios guardados (%d)", n); enviarOk();
 }
 
-void apiAjustesGet() { JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["autoActualizar"] = autoActualizar; enviarJson(200, d); }
+void armarAjustes(JsonObject d) { d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["autoActualizar"] = autoActualizar; d["nombre"] = nombreTimbre; }
+void apiAjustesGet() { JsonDocument d; armarAjustes(d.to<JsonObject>()); enviarJson(200, d); }
 void apiAjustesPut() {
   JsonDocument c; leerCuerpo(c); int d = c["duracionSeg"] | 0, e = c["emergenciaSeg"] | 0;
   if (!(d >= 1 && d <= 60)) return enviarError(422, "El timbre puede sonar de 1 a 60 segundos");
-  if (!(e >= 10 && e <= 120)) return enviarError(422, "La emergencia va de 10 a 120 segundos");
+  if (!(e >= 180 && e <= 2100)) return enviarError(422, "La emergencia va de 3 a 35 minutos");
   duracionSeg = d; emergenciaSeg = e; if (!c["autoActualizar"].isNull()) autoActualizar = c["autoActualizar"] | true; guardarCfg(); logf("Ajustes guardados"); enviarOk();
 }
 
@@ -162,9 +161,18 @@ void apiAccion(HTTPMethod m, const String& ruta) {
   }
   if (ruta == "/parar") { parar(); emergenciaCancelar(); logf("Detenido desde la página"); return enviarOk(); }
   if (ruta == "/feriado") {
-    feriadoWeb = c["activo"] | false; char h[11]; hoyTxt(h); copiar(feriadoWebDia, sizeof feriadoWebDia, feriadoWeb ? h : ""); guardarCfg();
-    logf(feriadoWeb ? "Feriado activado desde la página" : "Feriado desactivado desde la página"); return enviarOk();
+    if (!horaFijada) return enviarError(422, "Falta la hora: poné la hora desde Ajustes");
+    bool no = c["activo"] | false; fijarFeriadoHoy(no);                    // activo = hoy no suena; si coincide con el calendario, se saca la anulación
+    logf(no ? "Hoy no suena (desde la página)" : suenaHoy ? "Hoy suena igual: se anuló el feriado (desde la página)" : "Hoy suena normal (desde la página)"); return enviarOk();
   }
+  if (ruta == "/tocar") {                                                      // lo usa el panel remoto: suena N segundos como un timbre
+    if (!c["seg"].isNull() && !c["seg"].is<int>()) return enviarError(422, "Puede sonar de 1 a 60 segundos");
+    int n = c["seg"] | (int)duracionSeg; if (n < 1 || n > 60) return enviarError(422, "Puede sonar de 1 a 60 segundos");
+    if (toque.tipo != T_NADA) return enviarError(409, "Ya está sonando");
+    bool conTimbre = c["timbre"] | false;                                       // por defecto es una prueba: suena solo el buzzer interno
+    iniciar(conTimbre ? T_TIMBRE : T_BUZZER, "Remoto", n * 1000UL); logf("%s %d s (orden remota)", conTimbre ? "Suena el timbre" : "Suena el buzzer", n); return enviarOk();
+  }
+  if (ruta == "/reiniciar") { reiniciarEn = millis() + 1500; logf("Reinicio pedido por orden remota"); return enviarOk(); }
   if (ruta == "/hora") {
     double ms = c["ahoraMs"] | 0.0; if (!(ms >= 1.7e12 && ms <= 4.1e12)) return enviarError(422, "Hora inválida");          // de 2023 a 2099
     fijarHora((time_t)(ms / 1000), true); logf("Hora puesta a mano desde el celular"); return enviarOk();
@@ -209,11 +217,18 @@ void apiWifiRedes() {
 void apiActualizacion(const String& ruta) {
   if (!wifiRed()) return enviarError(502, "Sin internet: el timbre no puede consultar GitHub");
   if (ruta == "/actualizacion/buscar") {
-    String err; int cod = hacerTrabajo(J_BUSCAR, err, 20000);
+    versionPedida = ""; urlBin = ""; String err; int cod = hacerTrabajo(J_BUSCAR, err, 20000);
     if (cod != 200) return enviarError(cod == 404 ? 404 : 502, err.c_str());
     JsonDocument d; d["actual"] = VERSION; d["ultima"] = versionNueva; d["hayNueva"] = cmpVersion(VERSION, versionNueva) < 0; return enviarJson(200, d);
   }
   if (jobPedido != J_NADA) return enviarError(409, "El timbre está ocupado, probá en un momento");
+  JsonDocument c; leerCuerpo(c); String ver = c["version"] | "";            // opcional: una versión puntual (también sirve para volver a una anterior)
+  if (ver.startsWith("v")) ver = ver.substring(1);
+  if (ver.length()) {
+    bool bien = ver.length() <= 24 && isdigit((unsigned char)ver[0]); for (size_t i = 0; i < ver.length(); i++) if (!isalnum((unsigned char)ver[i]) && ver[i] != '.' && ver[i] != '-') bien = false;
+    if (!bien) return enviarError(422, "Versión inválida");
+  }
+  versionPedida = ver; urlBin = "";
   parar(); jobListo = false; jobPedido = J_INSTALAR; logf("Actualización desde GitHub"); enviarOk();
 }
 bool binInvalido = false; uint32_t binBytes = 0;
@@ -242,6 +257,84 @@ void subirBinTrozo() {
     { GuardiaE g; copiar(upd.fase, sizeof upd.fase, "instalando"); upd.pct = 96; pantallaDibujar(); }
     if (!Update.end(true)) binInvalido = true;
   } else if (u.status == UPLOAD_FILE_ABORTED) { Update.abort(); GuardiaE g; upd.activo = false; }
+}
+
+/* ---------- nombre y conexión remota ---------- */
+void apiNombre(HTTPMethod m) {
+  if (m == HTTP_PUT) {
+    JsonDocument c; leerCuerpo(c); String n = c["nombre"] | ""; n.trim();
+    if (utf8len(n.c_str()) > 24 || n.length() >= sizeof nombreTimbre) return enviarError(422, "El nombre va hasta 24 letras");
+    copiar(nombreTimbre, sizeof nombreTimbre, n.c_str()); guardarCfg(); remotoYa = true; logf("Nombre del timbre: %s", nombreTimbre); return enviarOk();
+  }
+  JsonDocument d; d["nombre"] = nombreTimbre; enviarJson(200, d);
+}
+void idTimbre(char* out) { snprintf(out, 12, "kt%06X", (unsigned)((ESP.getEfuseMac() >> 24) & 0xFFFFFF)); }
+void apiRemoto(HTTPMethod m) {
+  if (m == HTTP_PUT) {
+    JsonDocument c; leerCuerpo(c);
+    if (!c["url"].isNull()) { String u = c["url"] | ""; u.trim(); if (u.length() && (!u.startsWith("https://") || u.length() > 300)) return enviarError(422, "La dirección tiene que empezar con https://"); remotoUrl = u; prefs.putString("rUrl", u); }
+    if (!c["clave"].isNull()) { String k = c["clave"] | ""; k.trim(); if (k.length() > 80) return enviarError(422, "La clave es muy larga"); if (k.length()) { remotoClave = k; prefs.putString("rKey", k); } }
+    if (!c["activo"].isNull()) { remotoOn = c["activo"] | false; prefs.putBool("rOn", remotoOn); }
+    if (remotoOn && !remotoUrl.length()) { remotoOn = false; prefs.putBool("rOn", false); return enviarError(422, "Falta la dirección del panel"); }
+    if (remotoOn && !remotoClave.length()) { remotoOn = false; prefs.putBool("rOn", false); return enviarError(422, "Falta la clave de los timbres"); }
+    remotoYa = remotoOn; logf(remotoOn ? "Conexión remota encendida" : "Conexión remota apagada"); return enviarOk();
+  }
+  char id[12]; idTimbre(id); JsonDocument d; d["url"] = remotoUrl; d["activo"] = remotoOn; d["claveCargada"] = remotoClave.length() > 0; d["id"] = id; enviarJson(200, d);
+}
+
+/* ---------- reporte para el panel remoto ---------- */
+// Foto del calendario para el panel: feriados nacionales del año y días cargados a mano, ya juntados en tramos (ver docs/calendario.js).
+void calendarioFoto(JsonObject o) {
+  int anio = campos(time(nullptr)).y; char pref[6]; snprintf(pref, sizeof pref, "%d-", anio);
+  BLOQUEAR();
+  o["nac"] = calNac; o["anio"] = anio;
+  if (ferActualizadoMs) o["actualizado"] = ferActualizadoMs; else o["actualizado"] = nullptr;
+  if (ferError.length()) o["error"] = ferError; else o["error"] = nullptr;
+  JsonArray dias = o["dias"].to<JsonArray>(); const char* ult = "";
+  std::vector<int> fi; for (int i = 0; i < nFer; i++) if (!strncmp(fer[i].fecha, pref, 5)) fi.push_back(i);
+  std::sort(fi.begin(), fi.end(), [](int a, int b) { return strcmp(fer[a].fecha, fer[b].fecha) < 0; });
+  for (int i : fi) {
+    if (!strcmp(ult, fer[i].fecha)) continue; ult = fer[i].fecha; if (dias.size() >= 40) break;             // dos feriados el mismo día: uno solo, con los nombres juntos
+    DiaInfo r; JsonObject x = dias.add<JsonObject>(); x["fecha"] = fer[i].fecha;
+    if (infoDia(fer[i].fecha, r)) { x["motivo"] = r.motivo; x["silencio"] = r.silencio; }
+    else { char mot[100] = ""; for (int k = 0; k < nFer; k++) if (!strcmp(fer[k].fecha, fer[i].fecha)) { if (mot[0]) strlcat(mot, " · ", sizeof mot); strlcat(mot, fer[k].nombre, sizeof mot); } x["motivo"] = mot; x["silencio"] = false; x["apagado"] = true; }
+  }
+  JsonArray man = o["manual"].to<JsonArray>();
+  std::vector<int> idx; for (int i = 0; i < nMan; i++) idx.push_back(i);
+  std::sort(idx.begin(), idx.end(), [](int a, int b) { return strcmp(manual[a].fecha, manual[b].fecha) < 0; });
+  JsonObject cur; int64_t fin = 0; int modoCur = 0; char motCur[49] = "";
+  for (int i : idx) {
+    int64_t d = diasDe(manual[i].fecha);
+    if (cur && d == fin + 1 && manual[i].modo == modoCur && !strcmp(manual[i].motivo, motCur)) { cur["hasta"] = manual[i].fecha; fin = d; continue; }
+    if (man.size() >= 80) break;                                              // tope para que el reporte no crezca sin límite
+    cur = man.add<JsonObject>(); cur["desde"] = manual[i].fecha; cur["hasta"] = manual[i].fecha; cur["modo"] = manual[i].modo == 1 ? "silencio" : "suena"; cur["motivo"] = manual[i].motivo;
+    fin = d; modoCur = manual[i].modo; copiar(motCur, sizeof motCur, manual[i].motivo);
+  }
+  SOLTAR();
+}
+int eventosEnviados = 0, resultadosEnviados = 0;                         // cuántos van en el reporte armado (se borran si el panel confirma)
+void armarInforme(JsonDocument& d, bool completo) {
+  char id[12]; idTimbre(id);
+  d["k"] = remotoClave; d["id"] = id; d["v"] = VERSION; d["pin"] = pinActual; d["completo"] = completo; d["nombre"] = nombreTimbre;
+  if (completo) {
+    armarEstado(d["estado"].to<JsonObject>()); llenarHorarios(d["horarios"].to<JsonArray>()); armarAjustes(d["ajustes"].to<JsonObject>()); calendarioFoto(d["calendario"].to<JsonObject>());
+  }
+  BLOQUEAR();
+  JsonArray ev = d["eventos"].to<JsonArray>(); eventosEnviados = nEv;
+  for (int i = 0; i < nEv; i++) { JsonObject o = ev.add<JsonObject>(); o["n"] = eventos[i].n; o["t"] = eventos[i].t; }
+  JsonArray re = d["resultados"].to<JsonArray>(); resultadosEnviados = (int)resultados.size();
+  for (const String& r : resultados) { JsonDocument x; if (!deserializeJson(x, r)) re.add(x.as<JsonVariant>()); }
+  SOLTAR();
+}
+// el panel recibió el reporte: lo que iba adentro ya no hace falta repetirlo
+void informeEntregado() {
+  BLOQUEAR();
+  if (eventosEnviados > 0 && eventosEnviados <= nEv) { memmove(eventos, eventos + eventosEnviados, sizeof(Evento) * (nEv - eventosEnviados)); nEv -= eventosEnviados; }
+  if (resultadosEnviados > 0 && resultadosEnviados <= (int)resultados.size()) {
+    resultados.erase(resultados.begin(), resultados.begin() + resultadosEnviados);
+    String j = "["; for (size_t i = 0; i < resultados.size(); i++) { if (i) j += ","; j += resultados[i]; } j += "]"; prefs.putString("res", j);
+  }
+  eventosEnviados = resultadosEnviados = 0; SOLTAR();
 }
 
 /* ---------- PIN ---------- */
@@ -279,10 +372,12 @@ void apiDespachar(HTTPMethod m, const String& ruta) {
   if (ruta == "/horarios" && m == HTTP_PUT) return apiHorariosPut();
   if (ruta == "/ajustes" && m == HTTP_GET) return apiAjustesGet();
   if (ruta == "/ajustes" && m == HTTP_PUT) return apiAjustesPut();
+  if (ruta == "/nombre" && (m == HTTP_GET || m == HTTP_PUT)) return apiNombre(m);
+  if (ruta == "/remoto" && (m == HTTP_GET || m == HTTP_PUT)) return apiRemoto(m);
   if (ruta.startsWith("/calendario")) return apiCalendario(m, ruta);
   if (ruta == "/wifi/buscar" && m == HTTP_POST) return apiWifiBuscar();
   if (ruta == "/wifi/redes" && m == HTTP_GET) return apiWifiRedes();
-  if (m == HTTP_POST && (ruta == "/manual" || ruta == "/emergencia" || ruta == "/parar" || ruta == "/feriado" || ruta == "/hora" || ruta == "/wifi")) return apiAccion(m, ruta);
+  if (m == HTTP_POST && (ruta == "/manual" || ruta == "/emergencia" || ruta == "/parar" || ruta == "/feriado" || ruta == "/hora" || ruta == "/wifi" || ruta == "/tocar" || ruta == "/reiniciar")) return apiAccion(m, ruta);
   if (m == HTTP_POST && (ruta == "/actualizacion/buscar" || ruta == "/actualizacion/instalar")) return apiActualizacion(ruta);
   enviarError(404, "No existe");
 }

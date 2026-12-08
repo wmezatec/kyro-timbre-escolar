@@ -42,10 +42,22 @@ int main() {
   { reiniciarTodo(); ponerHora(utcDe(2025, 6, 16, 10, 0, 0)); const char* e2; emergencia(true, &e2); int iguales = 0, distintos = 0, golpes = 0, maxSeguido = 0, seguido = 0; bool pr = false;
     for (int t = 0; t < 11990; t += 2) { avanzar(2); bool r = releEncendido(), b = g_pin_out[PIN_BUZZER] == HIGH; (r == b ? iguales : distintos)++; if (r && !pr) golpes++; pr = r; seguido = r ? seguido + 2 : 0; if (seguido > maxSeguido) maxSeguido = seguido; }
     CHECK(distintos == 0, "el relé y el buzzer tienen que hacer el mismo patrón (%d muestras distintas)", distintos); CHECK(golpes == 9, "3 ciclos de 4 s = 9 golpes de campana, dio %d", golpes); CHECK(maxSeguido <= 510, "la campana no puede quedar encendida de corrido más de 0,5 s (%d ms)", maxSeguido); printf("  emergencia: la campana dio %d golpes en 12 s, el más largo de %d ms, igual que el buzzer (%d de %d muestras)\n", golpes, maxSeguido, iguales, iguales + distintos); }
+  reiniciarTodo(); ponerHora(utcDe(2025, 6, 16, 10, 0, 0)); emergenciaSeg = 2100; g_pin_in[PIN_EMERG] = LOW; avanzar(3200); g_pin_in[PIN_EMERG] = HIGH; avanzar(200);
+  { uint64_t u0 = g_ms; while (toque.tipo == T_EMERG && g_ms - u0 < 2200000) avanzar(50); CHECK(g_ms - u0 >= 2095000 && g_ms - u0 <= 2101000, "la emergencia de 35 min duró %llu ms", (unsigned long long)(g_ms - u0)); }
   // --- C) botones Manual / Feriado ---
   reiniciarTodo(); ponerHora(utcDe(2025, 6, 16, 10, 0, 0)); lastMin = g_epoch_ms / 60000; g_pin_in[PIN_MANUAL] = LOW; avanzar(100); CHECK(toque.tipo == T_MANUAL && rele, "Manual apretado suena"); g_pin_in[PIN_MANUAL] = HIGH; avanzar(100); CHECK(!rele, "al soltar Manual se calla");
   reiniciarTodo(); ponerHora(utcDe(2025, 6, 16, 10, 0, 0)); g_pin_in[PIN_FERIADO] = LOW; avanzar(100); g_pin_in[PIN_FERIADO] = HIGH; avanzar(100); CHECK(feriadoWeb && silencioAhora(), "el botón Feriado activa 'hoy no suena'"); g_pin_in[PIN_FERIADO] = LOW; avanzar(100); g_pin_in[PIN_FERIADO] = HIGH; avanzar(100); CHECK(!feriadoWeb, "otro toque lo apaga");
   reiniciarTodo(); ponerHora(utcDe(2025, 6, 16, 10, 0, 0)); g_pin_in[PIN_MANUAL] = LOW; g_pin_in[PIN_FERIADO] = LOW; avanzar(200); CHECK(qrFijoOn && !feriadoWeb, "Manual+Feriado muestra el QR sin tocar el Feriado"); g_pin_in[PIN_MANUAL] = HIGH; g_pin_in[PIN_FERIADO] = HIGH; avanzar(500); CHECK(qrFijoOn, "el QR queda fijo al soltar"); avanzar(61000); CHECK(!qrFijoOn, "el QR se va a los 60 s");
+  // Feriado mantenido 3 s: muestra el PIN, el LED parpadea, no suena y no cambia el Feriado
+  reiniciarTodo(); ponerHora(utcDe(2025, 6, 16, 10, 0, 0)); lastMin = g_epoch_ms / 60000; g_pin_in[PIN_FERIADO] = LOW; avanzar(1500);
+  CHECK(!pinFijoOn && ferMant, "a 1,5 s todavía no muestra el PIN"); CHECK(!rele && toque.tipo == T_NADA, "mantener el Feriado no suena");
+  avanzar(1600); CHECK(pinFijoOn && !ferMant, "a los 3 s aparece el PIN"); CHECK(!rele && toque.tipo == T_NADA, "mostrar el PIN no suena");
+  { int enc = 0, apag = 0; for (int i = 0; i < 24; i++) { avanzar(125); (g_pin_out[PIN_LED_FER] ? enc : apag)++; } CHECK(enc > 3 && apag > 3, "el LED del Feriado parpadea 3 s (enc %d, apag %d)", enc, apag); }
+  avanzar(3000); CHECK(!g_pin_out[PIN_LED_FER] && pinFijoOn, "después de los 3 s el LED vuelve a lo normal y el PIN sigue");
+  g_pin_in[PIN_FERIADO] = HIGH; avanzar(300); CHECK(!feriadoWeb && pinFijoOn, "soltar después de 3 s no cambia el Feriado");
+  avanzar(2000); CHECK(pinFijoOn, "a los 8 s todavía está"); avanzar(2500); CHECK(!pinFijoOn, "el PIN se va a los 10 s");
+  g_pin_in[PIN_FERIADO] = LOW; avanzar(2000); g_pin_in[PIN_FERIADO] = HIGH; avanzar(300); CHECK(feriadoWeb && !pinFijoOn, "un toque corto sigue cambiando el Feriado");
+  g_pin_in[PIN_FERIADO] = LOW; avanzar(3200); g_pin_in[PIN_FERIADO] = HIGH; avanzar(100); g_pin_in[PIN_EMERG] = LOW; avanzar(100); CHECK(!pinFijoOn, "tocar otro botón saca el PIN");
   // --- D) reloj DS3231 ---
   reiniciarTodo(); g_rtc.presente = true; g_rtc.fijar(utcDe(2025, 6, 16, 8, 0, 0)); time_t t; CHECK(rtcLeer(t) && t == utcDe(2025, 6, 16, 8, 0, 0), "lee bien el DS3231");
   g_rtc.fijar(utcDe(2025, 6, 16, 8, 0, 0), true); CHECK(!rtcLeer(t), "si el DS3231 perdió la pila (OSF) no se usa su hora");

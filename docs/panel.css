@@ -38,6 +38,7 @@ button { border: none; cursor: pointer; }
 .estado-sup { display: flex; align-items: center; gap: 6px; }
 .ico-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: transparent; color: var(--card); transition: background .15s; }
 .ico-btn:hover { background: rgba(255, 250, 240, .18); }
+.ic.col { color: var(--ink); }
 .ico-btn .ic { width: 22px; height: 22px; }
 #nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
@@ -209,3 +210,21 @@ th { font-size: .75rem; text-transform: uppercase; color: var(--muted); }
 .pils { display: flex; gap: 10px; flex-wrap: wrap; }
 .mes-nav .btn { min-width: 44px; font-size: 1.4rem; line-height: 1; padding: 0 12px; }
 .linea { margin: 6px 0; font-weight: 600; }
+
+/* controles del timbre: debajo del encabezado, botones parejos como en la página del timbre */
+.controles { display: grid; gap: 12px; margin: 12px 0 16px; }
+.controles .seg { display: grid; gap: 6px; max-width: 220px; font-weight: 700; font-size: .92rem; }
+.controles .botones { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; padding-right: 4px; }
+.controles .btn { width: 100%; min-height: 52px; justify-content: center; white-space: nowrap; }
+
+/* lista de timbres como tarjetas, y vista de un solo timbre con el encabezado recogible */
+.grilla-timbres { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin: 16px 0; padding-right: 4px; }
+.mini { display: grid; gap: 8px; align-content: space-between; min-height: 130px; padding: 14px 16px; text-align: left; background: var(--card); color: var(--ink); border-radius: 22px; box-shadow: var(--lift); transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .15s ease; }
+.mini:hover { transform: translate(-1px, -1px); box-shadow: var(--lift-hi); }
+.mini:active { transform: translate(2px, 2px); box-shadow: var(--lift-lo); }
+.mini-cab { display: flex; align-items: center; gap: 10px; font-family: 'Bowlby One SC', 'Archivo', sans-serif; font-size: 1.05rem; line-height: 1.15; }
+.mini-pie { font-size: .82rem; color: var(--muted); font-weight: 600; }
+.volver { margin: 0 0 12px; }
+.tarjeta.timbre .cab[data-colapsar] { cursor: pointer; }
+.tarjeta.timbre.colapsada > :not(.cab) { display: none; }
+.tarjeta.timbre.colapsada { padding-bottom: 0; }

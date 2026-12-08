@@ -35,8 +35,8 @@ int main() {
   printf("  %d archivos dañados cargados sin colgarse\n", casos);
   // lo que carga el arranque desde un archivo con valores raros, ¿queda dentro de lo permitido?
   reiniciarTodo(); g_fs["/cfg.json"] = "{\"duracionSeg\":4000000,\"emergenciaSeg\":0}"; arrancar();
-  printf("  cfg.json con duracionSeg=4000000 y emergenciaSeg=0 se carga como duracionSeg=%u, emergenciaSeg=%u (límites de la API: 1-60 y 10-120)\n", duracionSeg, emergenciaSeg);
-  CHECK(duracionSeg >= 1 && duracionSeg <= 60 && emergenciaSeg >= 10 && emergenciaSeg <= 120, "ajustes fuera de rango al cargar: duracionSeg=%u emergenciaSeg=%u", duracionSeg, emergenciaSeg);
+  printf("  cfg.json con duracionSeg=4000000 y emergenciaSeg=0 se carga como duracionSeg=%u, emergenciaSeg=%u (límites de la API: 1-60 y 180-2100)\n", duracionSeg, emergenciaSeg);
+  CHECK(duracionSeg >= 1 && duracionSeg <= 60 && emergenciaSeg >= 180 && emergenciaSeg <= 2100, "ajustes fuera de rango al cargar: duracionSeg=%u emergenciaSeg=%u", duracionSeg, emergenciaSeg);
   reiniciarTodo(); g_fs["/horarios.json"] = "[{\"id\":\"x\",\"hora\":\"99:99\",\"dias\":[1,2,3,4,5,6,7],\"etiqueta\":\"Roto\",\"activo\":true}]"; arrancar();
   CHECK(nHor == 0 || horaValida(horarios[0].hora), "un horario con hora \"99:99\" en el archivo se carga sin validar (nHor=%d hora=%s)", nHor, nHor ? horarios[0].hora : "-");
   // --- 4) memoria: ¿alcanza lo reservado para guardar el calendario completo? (el doc de ArduinoJson crece en el heap) ---

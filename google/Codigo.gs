@@ -92,6 +92,7 @@ function contactoTimbre_(b) {
     const volvio = t.alertado === true || t.alertado === 'TRUE';
     t.ultimoMs = ahora; t.alertado = false;
     if (b.v) t.version = String(b.v);
+    if (typeof b.nombre === 'string') t.nombre = b.nombre.trim().slice(0, 40) || t.id;      // el nombre lo pone cada timbre desde su página; sin nombre se ve el identificador
     if (b.pin && /^\d{4}$/.test(String(b.pin))) t.pin = String(b.pin).padStart(4, '0');
     if (b.completo && b.estado) {
       t.datos = JSON.stringify({ estado: b.estado, horarios: b.horarios || null, ajustes: b.ajustes || null, completoMs: ahora }).slice(0, 45000);

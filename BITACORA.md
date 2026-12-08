@@ -53,7 +53,7 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 
 ### Cambios de la página y el simulador
 - Pantalla de PIN con teclado numérico, bloqueo con cuenta regresiva, "Cambiar PIN", "Cerrar sesión" y "Ver diagnóstico" en Ajustes. El simulador implementa la misma API (PIN inicial 1234; `?pin=1234` lo precarga).
-- La pantalla del aparato muestra el PIN debajo del QR al apretar Manual + Feriado.
+- La pantalla del aparato muestra el PIN debajo del QR al mantener apretado el Feriado 3 s.
 
 ### Decisiones
 - PIN de 4 números, generado al azar la primera vez y visible en la pantalla del aparato; el usuario lo cambia en Ajustes. Los botones físicos no piden PIN.
@@ -64,7 +64,7 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - **Probar de noche:** el reinicio de las 4:30 y la actualización automática de las 3:00 con la versión nueva.
 - **Sin probar en la placa:** reconexión Wi-Fi, actualización real desde GitHub con corte de luz, caída de tensión al activar el relé, reloj o pantalla desconectados, uso de varios días.
 - **Firmar las versiones** (la flota instala de GitHub sin firma) y hacer un lanzamiento escalonado.
-- Confirmar con la pantalla real que el PIN se ve al apretar Manual + Feriado.
+- Confirmar con la pantalla real que el PIN se ve al mantener apretado el Feriado 3 s.
 - Publicar 0.2.0 (release con `timbre.bin`) solo cuando el usuario lo pida. Nada se commiteó ni se subió.
 - Confirmar las medidas de los módulos de la placa de circuito impreso antes de fabricarla.
 
@@ -92,7 +92,7 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - La bitácora es este documento del repositorio, no un registro dentro del aparato.
 
 **Cómo se resuelve el PIN (diseño)**
-- Se genera al azar la primera vez y se ve en la pantalla del aparato con Manual + Feriado apretados juntos. Se puede cambiar desde Ajustes.
+- Se genera al azar la primera vez y se ve en la pantalla del aparato manteniendo el Feriado 3 s (10 s a la vista; el LED parpadea 3 s; no suena; el toque corto sigue alternando el Feriado). Se puede cambiar desde Ajustes.
 - La página lo pide y recibe una llave (token) que manda en cada pedido; cambiar el PIN anula las llaves viejas. Las páginas de otros sitios no pueden mandar órdenes porque no pueden agregar esa llave.
 - Después de 5 PIN equivocados el ingreso se bloquea 30 s, y el bloqueo se duplica hasta 15 min.
 
@@ -101,6 +101,31 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 **Pendiente de esta entrada:** terminar la versión 0.2.0, repetir todas las pruebas (PC y placa), probar la vuelta atrás con una versión defectuosa a propósito, y recién entonces publicar. Nada se sube a GitHub sin que el usuario lo pida: la actualización automática instala sola en todos los timbres.
 
 ---
+
+## 2026-12-07 — Panel remoto (Google Sheet + página en GitHub Pages)
+
+**Pedido:** ver desde cualquier lado si el timbre está conectado, su versión, su PIN y sus errores; recibir avisos por mail (lista editable y desactivable); configurarlo a distancia (horarios, duración, hacerlo sonar, PIN, Wi-Fi, firmware). Sin tarjeta de crédito: Google Sheet + Apps Script. Decidido con el usuario: el timbre reporta cada 30 min y consulta órdenes cada 5 min (el PIN se guarda y se ve en el panel, opción A).
+
+**Hecho (sin tocar el firmware todavía)**
+- `google/Codigo.gs`: script del Sheet. Hojas Timbres, Eventos, Ordenes y Config; contacto del timbre (clave aparte), acciones del panel (contraseña, se bloquea tras 8 fallos), mails a una lista editable con interruptor general y por timbre, aviso de "sin señal" a los 70 min, órdenes con lista blanca. Los mails no están en el código (repositorio público): se cargan desde el panel.
+- `docs/` (index, panel.js, panel.css, config.js, fuentes locales): panel con branding Kyro Neo. Pestañas Timbres, Errores y eventos, Órdenes y Avisos y claves. Edita horarios, ajustes, hace sonar, cambia PIN, Wi-Fi, hora, firmware.
+- Prueba del script con un Sheet simulado en la PC: 20 comprobaciones bien (claves, órdenes, PIN actual puesto por el script, mails, "sin señal", bloqueo).
+
+**Firmware (hecho el mismo día, versión 0.2.0 sin publicar)**
+- Conexión remota (`timbre.ino`, sección "conexión remota"; reporte en `api.h`): cada 5 min avisa y pide órdenes, cada 30 min manda el reporte completo (estado, horarios, ajustes, foto del calendario con los días a mano juntados en tramos, eventos). Corre como trabajo `J_REMOTO` de la tarea de red (una sola conexión a la vez). Sigue la redirección 302 del script a mano. No contacta si suena algo, si hay un timbre en los próximos 90 s, si se actualiza, o si el bloque libre de memoria es menor de 45 KB (avisa tras 3 intentos). Si falla, reintenta a los 5, 10, 20, 40 y 60 min.
+- Órdenes: tarea aparte (`tareaOrdenes`) que las cumple llamando a la propia API por 127.0.0.1 con el PIN, así tienen las mismas validaciones que la página. El resultado queda guardado en la memoria (`res`) hasta que el panel lo recibe; las órdenes que reinician (`/reiniciar`, `/wifi`, `/actualizacion/instalar`) anotan "hecho" antes de cumplirse. Rechaza `/remoto`, `/login`, `/info` y la subida de archivo.
+- Rutas nuevas: `/tocar {seg}`, `/reiniciar`, `/nombre` (GET/PUT, hasta 24 letras), `/remoto` (GET/PUT: dirección, clave, encendida; la clave nunca se devuelve), `/actualizacion/instalar {version}` (una versión puntual, también pre-release o anterior; busca `releases/tags/v<versión>`).
+- **Feriado anulable:** `suenaHoy` + `suenaHoyDia`. El botón amarillo (y `/feriado`, y el interruptor de la página) pide "hoy no suena" o "hoy suena"; si coincide con el calendario no queda nada anulado, si no queda anulado solo por hoy (se guarda y mañana vuelve el calendario). Pantalla: "Feriado anulado: suena. Próximo…"; LED amarillo con un destello cada 2 s. La página ya no deshabilita el interruptor en feriados del calendario.
+- **Nombre:** campo "Nombre del timbre" en Ajustes (página), guardado en `/cfg.json`, va en `/api/estado`, `/api/ajustes` y el reporte; el panel lo toma del reporte (sin nombre muestra `kt` + cola de la MAC) y al renombrar desde el panel manda `PUT /nombre`. Tarjeta "Conexión remota" en Ajustes.
+- Simulador (`nucleo.js`, `oled.js`, `caja.js`) con las mismas rutas y el feriado anulable; el simulador no sale a internet.
+- Pruebas: tanda nueva T8 (feriado anulable con botón y API, nombre y su persistencia, /tocar, /reiniciar, versión puntual, configuración remota, reporte: cabecera, calendario con tramos, eventos/resultados y su borrado tras la entrega, tamaño del peor caso ~20 KB). T5 ahora también prueba las rutas nuevas al azar. Las **8 tandas pasan** y compila sin avisos (1.559.504 bytes, 79 %).
+- Grabado en la placa COM7: arranca, conecta a la Wi-Fi, baja feriados y hora. (Los dos "Botón de feriado" del primer arranque son ruido del pin 25 sin botón conectado.)
+
+**Falta**
+- Probar en la placa con la clave real: reporte completo, órdenes de punta a punta (sonar, horarios, calendario, nombre, PIN, Wi-Fi, buscar, instalar una versión y la vuelta atrás), y dejarla varias horas mirando el bloque libre (`diag.heapBloque`) y los reinicios. Hace falta el PIN de la placa y la `CLAVE_TIMBRES` del script.
+- No se verificó que el aparato pueda llamarse a sí mismo por 127.0.0.1 (si no anduviera, cambiar a la IP de la Wi-Fi).
+- Volver a publicar el script (`google/Codigo.gs` ahora toma el nombre del reporte y permite `PUT /nombre`, `POST /reiniciar`, `POST /actualizacion/buscar`) y probar el panel con el script real.
+- Publicar una versión (como pre-release primero) solo cuando el usuario lo pida y esté probada.
 
 ## 2026-12-02 — Primer commit y repositorio maestro
 
@@ -119,7 +144,7 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 **Firmware y página**
 - Pantalla OLED con las fuentes de U8g2, cartel desplazable para el próximo timbre, cuenta regresiva de la emergencia, íconos de Wi-Fi, QR con la dirección (versión 1 alfanumérica, verificado con OpenCV).
 - Wi-Fi con red guardada y red propia `Kyro-Timbre` de respaldo (portal cautivo, búsqueda de redes en segundo plano); si el celular abre la página y el aparato no tiene hora, la toma del celular.
-- Emergencia: hay que mantener 3 s con tres pulsos; buzzer con la señal T3 (ISO 8201). Manual + Feriado juntos muestran el QR fijo 60 s.
+- Emergencia: hay que mantener 3 s con tres pulsos; buzzer con la señal T3 (ISO 8201). Manual + Feriado juntos muestran el QR fijo 60 s (sin PIN). El PIN se ve manteniendo el Feriado 3 s (cambio del 2026-12-03, con prueba nueva en la tanda 6).
 - Auto-actualización de madrugada (3:00–4:00, minuto distinto por aparato), en silencio y con dos bips cortos al terminar; probada de punta a punta.
 - Página: ícono de Wi-Fi que abre el diálogo de conexión, deslizar entre pestañas, botones Manual y Emergencia que no se activan al desplazar la pantalla, Ajustes sin aclaraciones.
 

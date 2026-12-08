@@ -85,13 +85,13 @@ function clic() {
 
 /* ---------- botones físicos de la tapa ---------- */
 const pMan = $('#p-manual'), pEm = $('#p-emerg'), pFer = $('#p-fer');
-let manualApretado = false, emergApretado = false, ferApretado = false, comboFer = false, comboT = 0, qrPin = false, qrHasta = 0;
+let manualApretado = false, emergApretado = false, ferApretado = false, comboFer = false, comboT = 0, qrPin = false, qrHasta = 0, ferT0 = 0, ferLargo = false, pinFijo = false, pinHasta = 0, parpHasta = 0;
 
 // Manual: suena mientras se mantiene apretado
 const bajaManual = () => {
   if (manualApretado) return; manualApretado = true; pMan.classList.add('apretado');
   if (ferApretado) return;                             // Manual + Feriado juntos: no suena (muestra el QR)
-  qrPin = false; N.fisico.manualBajar();
+  qrPin = false; pinFijo = false; N.fisico.manualBajar();
 };
 const sueltaManual = () => { if (!manualApretado) return; manualApretado = false; pMan.classList.remove('apretado'); N.fisico.manualSoltar(); };
 pMan.addEventListener('pointerdown', (e) => { e.preventDefault(); bajaManual(); });
@@ -117,7 +117,7 @@ pMan.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') 
     if (activo) return;
     activo = true; emergApretado = true; pEm.classList.add('apretado');
     const sonaba = !!(N.estado().sonando && N.estado().sonando.tipo === 'emergencia');
-    qrPin = false;                                    // tocar otro botón saca el QR fijo
+    qrPin = false; pinFijo = false;                   // tocar otro botón saca el QR fijo
     N.fisico.emergenciaBajar();                       // si ya estaba sonando, este toque la para
     if (!sonaba) { t0 = performance.now(); raf = requestAnimationFrame(paso); }
   };
@@ -128,9 +128,10 @@ pMan.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') 
 })();
 
 // Manual y Feriado apretados juntos: la pantalla muestra el QR y queda fijo 60 s aunque los suelte (se saca antes si toca otro botón)
-pFer.addEventListener('click', () => { if (comboFer) { comboFer = false; return; } N.fisico.feriado(); });
+// Feriado mantenido 3 s: la pantalla muestra el QR y el PIN 10 s; el LED destella cada segundo y parpadea 3 s al llegar; no suena ni cambia el Feriado
+pFer.addEventListener('click', () => { if (comboFer || ferLargo) { comboFer = false; ferLargo = false; return; } N.fisico.feriado(); });
 pFer.addEventListener('pointerdown', () => {
-  ferApretado = true; pFer.classList.add('apretado'); comboFer = false;
+  ferApretado = true; pFer.classList.add('apretado'); comboFer = false; ferLargo = false; ferT0 = performance.now(); parpHasta = 0;
   if (manualApretado) N.fisico.manualSoltar(); else qrPin = false;          // si el Manual ya estaba sonando, se corta
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => pFer.addEventListener(n, () => { ferApretado = false; pFer.classList.remove('apretado'); }));
@@ -175,7 +176,9 @@ function dibujar() {
   const ahoraT = performance.now(), ambos = manualApretado && ferApretado;
   if (ambos) { comboFer = true; qrPin = true; qrHasta = ahoraT + 60000; }
   if (qrPin && ahoraT > qrHasta) qrPin = false;
-  window.QRFIJO = ambos || qrPin;
+  if (ferApretado && !ferLargo && !manualApretado && !ambos && ahoraT - ferT0 >= 3000) { ferLargo = true; pinFijo = true; pinHasta = ahoraT + 10000; parpHasta = ahoraT + 3000; }
+  if (pinFijo && ahoraT > pinHasta) pinFijo = false;
+  window.QRFIJO = ambos || qrPin; window.PINFIJO = pinFijo; window.PINRESTA = pinFijo ? Math.max(0, Math.round((pinHasta - ahoraT) / 1000)) : 0;
   el.pinEmerg.classList.toggle('alto', emergApretado);
   const hablando = N.hw.rtc;
   const fase = Math.floor(performance.now() / 250) % 2;
@@ -187,7 +190,8 @@ function dibujar() {
 
   // LED de cada botón (cada uno sale de un pin del ESP32 por un transistor)
   const t = performance.now(), cuenta = N.emergenciaContando;
-  const ledFer = !!e.silencio;                                                   // fijo: hoy no suena
+  const mant = ferApretado && !ferLargo && !manualApretado;
+  const ledFer = mant ? (t - ferT0) % 1000 < 150 : (parpHasta && t < parpHasta) ? Math.floor(t / 250) % 2 === 0 : e.suenaHoy ? t % 2000 < 150 : !!e.silencio;   // feriado anulado: un destello cada 2 s · fijo: hoy no suena · destello al mantener · parpadea 3 s al aparecer el PIN
   const ledEm = (e.sonando && e.sonando.tipo === 'emergencia') ? Math.floor(t / 250) % 2 === 0   // parpadea sonando
               : (cuenta !== null && cuenta % 1000 < 150);                           // un destello por segundo al mantener
   const ledMan = !!(e.sonando && (e.sonando.tipo === 'timbre' || e.sonando.tipo === 'manual'));                // fijo mientras suena el timbre
@@ -209,6 +213,7 @@ function dibujar() {
   else if (e.sonando) { suena = true; txt = `${e.sonando.tipo === 'emergencia' ? 'EMERGENCIA' : e.sonando.etiqueta} · quedan ${Math.ceil(e.sonando.restanteMs / 1000)} s`; }
   else if (!e.horaOk) txt = 'Sin hora: no suena solo';
   else if (e.silencio) txt = 'Feriado: no suena';
+  else if (e.suenaHoy) txt = 'Feriado anulado: hoy suena igual';
   else if (e.proximo) txt = `En espera · próximo ${e.proximo.hora} ${e.proximo.etiqueta}`;
   else txt = 'En espera · sin horarios activos';
   if (el.linea.textContent !== txt) el.linea.textContent = txt;

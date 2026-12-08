@@ -208,10 +208,8 @@ function renderInicio() {
   // feriado
   const fer = $('#feriado');
   fer.setAttribute('aria-checked', String(e.silencio));
-  const hoyCal = e.feriadoHoy;
-  const soloCal = !!(hoyCal && hoyCal.silencio && !e.feriadoWeb);
-  fer.disabled = soloCal;
-  $('#fer-sub').textContent = e.silencio ? 'Hoy no suena' : 'Suena normal';
+  fer.disabled = false;
+  $('#fer-sub').textContent = e.silencio ? 'Hoy no suena' : e.suenaHoy ? 'Hoy suena igual (feriado anulado)' : 'Suena normal';
 
   // botones
   const ocupado = !!e.sonando || !!e.update;
@@ -237,7 +235,7 @@ function mostrarSinConexion() {
   ['#btn-manual', '#btn-emerg', '#feriado'].forEach((s) => { $(s).disabled = true; });
 }
 
-$('#feriado').addEventListener('click', () => hacer(() => llamar('POST', '/feriado', { activo: !estado.feriadoWeb }), null).then(sondearYa));
+$('#feriado').addEventListener('click', () => hacer(() => llamar('POST', '/feriado', { activo: !estado.silencio }), null).then(sondearYa));
 function textoManual(sonando) {
   $('#btn-manual span').textContent = sonando ? 'Sonando' : 'Manual';
   $('#btn-manual small').textContent = sonando ? 'Soltá para parar' : 'Suena mientras lo apretás';
@@ -461,7 +459,30 @@ function renderAjustes() {
   $('#aj-dur').value = String(ajustes.duracionSeg);
   $('#aj-emerg').value = String(ajustes.emergenciaSeg);
   $('#aj-auto').checked = ajustes.autoActualizar !== false;
+  if (document.activeElement !== $('#aj-nombre')) $('#aj-nombre').value = ajustes.nombre || '';
 }
+$('#btn-nombre').addEventListener('click', async () => {
+  const nombre = $('#aj-nombre').value.trim();
+  const r = await hacer(() => llamar('PUT', '/nombre', { nombre }), 'Nombre guardado');
+  if (r !== null) { ajustes.nombre = nombre; sondearYa(); }
+});
+/* conexión remota */
+async function cargarRemoto() {
+  try {
+    const r = await llamar('GET', '/remoto');
+    $('#rem-on').checked = !!r.activo; $('#rem-sub').textContent = r.activo ? 'Encendida' : 'Apagada';
+    if (document.activeElement !== $('#rem-url')) $('#rem-url').value = r.url || '';
+    $('#rem-clave').placeholder = r.claveCargada ? 'Ya está cargada: dejala vacía para no cambiarla' : 'Pegá la clave de los timbres';
+    $('#rem-id').textContent = r.id || '—';
+  } catch (e) { /* se reintenta al volver a entrar */ }
+}
+$('#btn-remoto').addEventListener('click', async () => {
+  const cuerpo = { url: $('#rem-url').value.trim(), activo: $('#rem-on').checked };
+  if ($('#rem-clave').value.trim()) cuerpo.clave = $('#rem-clave').value.trim();
+  const r = await hacer(() => llamar('PUT', '/remoto', cuerpo), 'Conexión guardada');
+  $('#rem-clave').value = '';
+  await cargarRemoto();
+});
 $('#aj-dur').addEventListener('change', (ev) => { ajustes.duracionSeg = Number(ev.target.value); guardarAjustes(); });
 $('#aj-emerg').addEventListener('change', (ev) => { ajustes.emergenciaSeg = Number(ev.target.value); guardarAjustes(); });
 $('#aj-auto').addEventListener('change', (ev) => { ajustes.autoActualizar = ev.target.checked; guardarAjustes(); });
@@ -952,7 +973,7 @@ alCaerSesion = pedirPin;
 
 async function entrar() {
   $('#app').hidden = false;
-  try { await Promise.all([cargarAjustes(), cargarHorarios()]); } catch (e) { /* se reintenta con el sondeo */ }
+  try { await Promise.all([cargarAjustes(), cargarHorarios(), cargarRemoto()]); } catch (e) { /* se reintenta con el sondeo */ }
   if (token) sondear();
 }
 

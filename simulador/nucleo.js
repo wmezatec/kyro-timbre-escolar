@@ -13,8 +13,9 @@
 
   const nuevo = () => ({
     horarios: root.PLANTILLAS.armar('manana'),
-    ajustes: { duracionSeg: 8, emergenciaSeg: 30, autoActualizar: true },
-    ssid: 'Colegio-Docentes', feriadoWeb: false, feriadoWebDia: null,
+    ajustes: { duracionSeg: 8, emergenciaSeg: 180, autoActualizar: true },
+    ssid: 'Colegio-Docentes', feriadoWeb: false, feriadoWebDia: null, suenaHoy: false, suenaHoyDia: null, nombre: '',
+    remoto: { url: '', clave: false, activo: false },
     calendario: { nac: true, manual: {} },
     pin: '1234',
   });
@@ -23,7 +24,7 @@
   try { const g = root.localStorage && root.localStorage.getItem(KEY); if (g) S = Object.assign(nuevo(), JSON.parse(g)); } catch (e) { /* sin almacenamiento */ }
   const guardar = () => { try { root.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* nada */ } };
   // si lo guardado es de una versión vieja (toques corto / normal / largo), se pasa al modelo nuevo: un solo sonido continuo
-  S.ajustes = { duracionSeg: Number(S.ajustes && S.ajustes.duracionSeg) || 8, emergenciaSeg: Number(S.ajustes && S.ajustes.emergenciaSeg) || 30, autoActualizar: !(S.ajustes && S.ajustes.autoActualizar === false) };
+  S.ajustes = { duracionSeg: Number(S.ajustes && S.ajustes.duracionSeg) || 8, emergenciaSeg: (Number(S.ajustes && S.ajustes.emergenciaSeg) >= 180 && Number(S.ajustes.emergenciaSeg) <= 2100) ? Number(S.ajustes.emergenciaSeg) : 180, autoActualizar: !(S.ajustes && S.ajustes.autoActualizar === false) };
   S.horarios.forEach((e) => { delete e.patron; });
 
   /* ---- hardware virtual ---- */
@@ -46,7 +47,15 @@
   const hhmm = (c) => `${p2(c.h)}:${p2(c.mi)}`;
   const minutos = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
   const horaOk = () => hw.rtc || hw.wifiOn || hw.horaManual;
-  const silencio = () => S.feriadoWeb || !!(feriadoHoy() && feriadoHoy().silencio);
+  const silencioCal = () => !!(feriadoHoy() && feriadoHoy().silencio);                  // lo que dice el calendario para hoy, sin el botón
+  const silencio = () => S.suenaHoy ? false : (S.feriadoWeb || silencioCal());
+  // Botón amarillo / interruptor de la página: "hoy no suena" (true) u "hoy suena" (false). Si coincide con el calendario no hay nada que anular;
+  // si no, queda anulado solo por hoy (mañana vuelve a mandar el calendario).
+  function fijarFeriadoHoy(no) {
+    const cal = silencioCal(), hoy = dia(campos(simAhora()));
+    S.feriadoWeb = no && !cal; S.suenaHoy = !no && cal;
+    S.feriadoWebDia = S.feriadoWeb ? hoy : null; S.suenaHoyDia = S.suenaHoy ? hoy : null; guardar();
+  }
 
   function log(texto) {
     const c = campos(simAhora());
@@ -103,13 +112,13 @@
     let t = performance.now();
     const arr = segs.map((s) => ({ on: s.on, fin: (t += Math.min(s.ms, MAX_RELE_MS)) }));
     actual = { tipo, etiqueta, segs: arr, i: 0, finTotal: t };
-    setRele(arr[0].on);
+    setRele(arr[0].on && tipo !== 'prueba');                       // la prueba remota solo hace sonar el buzzer: el relé no se toca
   }
   function parar() { actual = null; setRele(false); }
 
   function disparar(e) {
     const txt = `${e.hora} ${e.etiqueta}`;
-    if (silencio()) return log(`No suena ${txt}: ` + (S.feriadoWeb ? 'feriado de hoy (botón o página)' : `feriado (${feriadoHoy().motivo})`));
+    if (silencio()) return log(`No suena ${txt}: ` + (S.feriadoWeb ? 'hoy no suena (botón o página)' : `feriado (${feriadoHoy().motivo})`));
     if (actual) return log(`No suena ${txt}: ya estaba sonando`);
     iniciar('timbre', e.etiqueta, [{ on: true, ms: S.ajustes.duracionSeg * 1000 }]);          // un solo sonido continuo
     log(`Suena ${txt}`);
@@ -156,7 +165,7 @@
       }
     }
     const c = campos(simAhora());
-    if (S.feriadoWeb && S.feriadoWebDia !== dia(c)) { S.feriadoWeb = false; S.feriadoWebDia = null; guardar(); log('Feriado de la página: se apagó solo (nuevo día)'); }
+    if ((S.feriadoWeb && S.feriadoWebDia !== dia(c)) || (S.suenaHoy && S.suenaHoyDia !== dia(c))) { S.feriadoWeb = S.suenaHoy = false; S.feriadoWebDia = S.suenaHoyDia = null; guardar(); log('Feriado de hoy: vuelve a mandar el calendario (nuevo día)'); }
     if (upd) {
       const t = (ahora - upd.t0) / 1000;
       if (t < 3) { upd.fase = upd.origen === 'archivo' ? 'subiendo' : 'descargando'; upd.pct = Math.round((t / 3) * 70); }
@@ -217,9 +226,9 @@
   function estado() {
     const ok = horaOk();
     return {
-      version: root.Nucleo.version, ahoraMs: ok ? Math.floor(simAhora()) : null, tzMin: TZMIN, horaOk: ok, horaInternet: hw.wifiOn, rtc: hw.rtc,
+      version: root.Nucleo.version, nombre: S.nombre, ahoraMs: ok ? Math.floor(simAhora()) : null, tzMin: TZMIN, horaOk: ok, horaInternet: hw.wifiOn, rtc: hw.rtc,
       wifi: hw.wifiOn ? { modo: 'red', ssid: S.ssid, ip: '192.168.1.50' } : { modo: 'ap', ssid: 'Kyro-Timbre', ip: '192.168.4.1' },
-      feriadoWeb: S.feriadoWeb, silencio: silencio(),
+      feriadoWeb: S.feriadoWeb, suenaHoy: S.suenaHoy, silencio: silencio(),
       feriadoHoy: feriadoHoy() ? { motivo: feriadoHoy().motivo, origen: feriadoHoy().origen, silencio: feriadoHoy().silencio } : null,
       sonando: actual ? { tipo: actual.tipo, etiqueta: actual.etiqueta, restanteMs: Math.max(0, actual.finTotal - performance.now()) } : null,
       rele, proximo: ok ? proximo() : null, update: upd ? { fase: upd.fase, pct: upd.pct } : null,
@@ -300,10 +309,32 @@
         guardar(); log(`Horarios guardados (${S.horarios.length})`);
         return R(200, { ok: true });
       }
-      case 'GET /ajustes': return R(200, S.ajustes);
+      case 'GET /ajustes': return R(200, Object.assign({}, S.ajustes, { nombre: S.nombre }));
+      case 'GET /nombre': return R(200, { nombre: S.nombre });
+      case 'PUT /nombre': {
+        const n = String(c.nombre || '').trim();
+        if ([...n].length > 24) return R(422, { error: 'El nombre va hasta 24 letras' });
+        S.nombre = n; guardar(); log('Nombre del timbre: ' + n); return R(200, { ok: true });
+      }
+      case 'GET /remoto': return R(200, { url: S.remoto.url, activo: S.remoto.activo, claveCargada: S.remoto.clave, id: 'kt24A1B2' });
+      case 'PUT /remoto': {
+        if (c.url != null) { const u = String(c.url).trim(); if (u && !u.startsWith('https://')) return R(422, { error: 'La dirección tiene que empezar con https://' }); S.remoto.url = u; }
+        if (c.clave) S.remoto.clave = true;
+        if (c.activo != null) S.remoto.activo = !!c.activo;
+        if (S.remoto.activo && !S.remoto.url) { S.remoto.activo = false; return R(422, { error: 'Falta la dirección del panel' }); }
+        if (S.remoto.activo && !S.remoto.clave) { S.remoto.activo = false; return R(422, { error: 'Falta la clave de los timbres' }); }
+        guardar(); log(S.remoto.activo ? 'Conexión remota encendida (el simulador no sale a internet)' : 'Conexión remota apagada'); return R(200, { ok: true });
+      }
+      case 'POST /tocar': {
+        const n = c.seg == null ? S.ajustes.duracionSeg : c.seg;
+        if (!(n >= 1 && n <= 60)) return R(422, { error: 'Puede sonar de 1 a 60 segundos' });
+        if (actual) return R(409, { error: 'Ya está sonando' });
+        iniciar(c.timbre ? 'timbre' : 'prueba', 'Remoto', [{ on: true, ms: n * 1000 }]); log(`${c.timbre ? 'Suena el timbre' : 'Suena el buzzer'} ${n} s (orden remota)`); return R(200, { ok: true });
+      }
+      case 'POST /reiniciar': log('Reinicio pedido por orden remota'); reinicios++; ultimoReinicio = 'Reinicio programado'; t0Arranque = performance.now(); return R(200, { ok: true });
       case 'PUT /ajustes':
         if (!(c.duracionSeg >= 1 && c.duracionSeg <= 60)) return R(422, { error: 'El timbre puede sonar de 1 a 60 segundos' });
-        if (!(c.emergenciaSeg >= 10 && c.emergenciaSeg <= 120)) return R(422, { error: 'La emergencia va de 10 a 120 segundos' });
+        if (!(c.emergenciaSeg >= 180 && c.emergenciaSeg <= 2100)) return R(422, { error: 'La emergencia va de 3 a 35 minutos' });
         S.ajustes = { duracionSeg: c.duracionSeg, emergenciaSeg: c.emergenciaSeg, autoActualizar: c.autoActualizar !== false };
         guardar(); log('Ajustes guardados');
         return R(200, { ok: true });
@@ -358,8 +389,9 @@
       }
       case 'POST /parar': parar(); log('Detenido desde la página'); return R(200, { ok: true });
       case 'POST /feriado':
-        S.feriadoWeb = !!c.activo; S.feriadoWebDia = c.activo ? dia(campos(simAhora())) : null; guardar();
-        log(c.activo ? 'Feriado activado desde la página' : 'Feriado desactivado desde la página');
+        if (!horaOk()) return R(422, { error: 'Falta la hora: poné la hora desde Ajustes' });
+        fijarFeriadoHoy(!!c.activo);                  // activo = hoy no suena; si coincide con el calendario, se saca la anulación
+        log(c.activo ? 'Hoy no suena (desde la página)' : S.suenaHoy ? 'Hoy suena igual: se anuló el feriado (desde la página)' : 'Hoy suena normal (desde la página)');
         return R(200, { ok: true });
       case 'POST /hora': hw.horaManual = true; log('Hora puesta a mano desde el celular'); return R(200, { ok: true });
       case 'POST /wifi/buscar': redesBusca = performance.now() + 2000; return R(200, { ok: true });          // el escaneo real tarda unos segundos
@@ -374,6 +406,7 @@
         if (!hw.wifiOn) return R(502, { error: 'Sin internet: el timbre no puede consultar GitHub' });
         return R(200, { actual: root.Nucleo.version, ultima: VERSION_NUEVA, hayNueva: root.Nucleo.version !== VERSION_NUEVA });
       case 'POST /actualizacion/instalar':
+        if (c.version != null && !/^v?\d[\w.-]{0,23}$/.test(String(c.version))) return R(422, { error: 'Versión inválida' });
         if (!hw.wifiOn) return R(502, { error: 'Sin internet: el timbre no puede bajar la versión' });
         parar(); upd = { t0: performance.now(), fase: 'descargando', pct: 0, origen: 'github' }; log('Actualización desde GitHub');
         return R(200, { ok: true });
@@ -400,10 +433,8 @@
       emergenciaBajar,
       emergenciaSoltar: emergenciaCancelar,
       feriado: () => {                                   // botón amarillo: alterna el "hoy no suena" (igual que la página)
-        const h = feriadoHoy();
-        if (!S.feriadoWeb && h && h.silencio) return log('Botón de feriado: hoy ya es feriado del calendario');
-        S.feriadoWeb = !S.feriadoWeb; S.feriadoWebDia = S.feriadoWeb ? dia(campos(simAhora())) : null; guardar();
-        log(S.feriadoWeb ? 'Botón de feriado: hoy no suena' : 'Botón de feriado: hoy suena normal');
+        const queda = !silencio(); fijarFeriadoHoy(queda);
+        log(queda ? 'Botón de feriado: hoy no suena' : S.suenaHoy ? 'Botón de feriado: hoy suena igual (se anuló el feriado)' : 'Botón de feriado: hoy suena normal');
       },
       cortarLuz: () => { parar(); hw.horaManual = false; upd = null; log('Se cortó la luz y volvió: el timbre arrancó de cero'); reinicios++; ultimoReinicio = 'Baja tensión'; t0Arranque = performance.now(); },
     },

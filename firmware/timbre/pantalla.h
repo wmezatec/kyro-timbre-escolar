@@ -120,8 +120,10 @@ void pQR(bool sinHora = false, bool conPin = false) {
   const int x = 68, w = 59; bool red = wifiRed();
   izquierda(!red ? "Conectate a" : sinHora ? "Sin hora" : "Escaneá", x, 14, w, F_TXT + 1, 3);                   // sin hora: el QR sirve para ponerla desde el celular
   izquierda(!red ? "Kyro-Timbre" : sinHora ? "Escaneá" : "para abrir", x, 28, w, F_TXT + 1, 3);
-  if (conPin) {                                                    // Manual + Feriado: además del QR se ve el PIN (hace falta estar frente al aparato)
-    izquierda("PIN", x, 42, w, F_CH, 2); u8g2.setFont(u8g2_font_helvB14_tf); u8g2.drawStr(x, 60, pinActual.c_str()); return;
+  if (conPin) {                                                    // Feriado mantenido 3 s: además del QR se ve el PIN (hace falta estar frente al aparato)
+    izquierda("PIN", x, 42, w, F_CH, 2); u8g2.setFont(u8g2_font_helvB14_tf); u8g2.drawStr(x, 60, pinActual.c_str());
+    int32_t r = (int32_t)(pinHasta - millis()); char cu[4]; snprintf(cu, sizeof cu, "%d", r < 0 ? 0 : (int)((r + 500) / 1000));   // cuenta regresiva (10 a 0) en la esquina de abajo a la derecha
+    u8g2.setFont(u8g2_font_5x8_tf); u8g2.drawStr(127 - u8g2.getStrWidth(cu), 63, cu); return;
   }
   u8g2.setFont(u8g2_font_6x12_tf);
   if (u8g2.getUTF8Width(ip.c_str()) <= w) { izquierda(red ? ip.c_str() : "y escaneá", x, 44, w, F_CH, 2); izquierda(red ? "timbre.local" : ip.c_str(), x, 59, w, F_CH, 2); }
@@ -144,7 +146,7 @@ void pHora() {
   if (silencioAhora()) { u8g2.drawBox(0, 47, 128, 17); u8g2.setDrawColor(0); centrado("HOY NO SUENA", 60, F_TIT + 3, 3, 122); u8g2.setDrawColor(1); }
   else {
     Proximo p; if (proximo(p)) {
-      char t[112]; snprintf(t, sizeof t, "Próximo %s - %s", p.hora, p.etiqueta);                                // "Próximo 08:10 - Entrada", sin el día
+      char t[130]; snprintf(t, sizeof t, "%sPróximo %s - %s", suenaHoy ? "Feriado anulado: suena. " : "", p.hora, p.etiqueta);   // "Próximo 08:10 - Entrada", sin el día; si se anuló el feriado, lo avisa
       cartel(t, 62);
     } else { u8g2.setFont(u8g2_font_helvB10_tf); centrado("Sin horarios", 62, F_TXT, 2); }
   }
@@ -164,7 +166,7 @@ void pantallaDibujar() {
   else if (upd.activo) pActualizando();
   else if (toque.tipo == T_MANUAL) pManual();
   else if (toque.tipo == T_TIMBRE) pSonando();
-  else if (qrFijoOn && hayDireccion()) pQR(false, true);              // Manual + Feriado apretados juntos
+  else if ((pinFijoOn || qrFijoOn) && hayDireccion()) pQR(false, pinFijoOn);   // Feriado mantenido 3 s: QR y PIN · Manual + Feriado juntos: solo el QR
   else if (!horaFijada) { if (hayDireccion()) pQR(true); else pConectando(); }          // sin hora: se muestra el QR para abrir la página y ponerla
   else if ((millis() / 1000) % 14 >= 9 && hayDireccion()) pQR();          // cada 14 s, 5 s muestra el QR con la dirección
   else pHora();

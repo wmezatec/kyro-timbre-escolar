@@ -49,7 +49,8 @@ struct Campos { int y, mo, d, h, mi, s, dow; };     // dow: 1 = lunes ... 7 = do
 struct DiaInfo { char motivo[100]; bool manual; uint8_t modo; bool silencio; bool autoFlag; char tipo[16]; };
 struct Proximo { bool hay; char hora[6]; char etiqueta[49]; int dia; int dow; int64_t enSeg; };
 struct Boton { uint8_t pin; bool estable; bool crudo; uint32_t t; };
-enum Job : uint8_t { J_NADA, J_FERIADOS, J_BUSCAR, J_INSTALAR, J_AUTO };
+struct Orden { String id, metodo, ruta, cuerpo; };           // una orden del panel remoto
+enum Job : uint8_t { J_NADA, J_FERIADOS, J_BUSCAR, J_INSTALAR, J_AUTO, J_REMOTO };
 
 /* ---------- datos que se guardan ---------- */
 struct Horario { char id[13]; char hora[6]; uint8_t dias; char etiqueta[49]; bool activo; };   // dias: bit 0 = lunes ... bit 6 = domingo
@@ -57,9 +58,11 @@ struct DiaManual { char fecha[11]; uint8_t modo; char motivo[49]; };            
 struct Feriado { char fecha[11]; char nombre[56]; char tipo[16]; };
 
 Horario horarios[MAX_HORARIOS]; int nHor = 0;
-uint16_t duracionSeg = 8, emergenciaSeg = 30;
+uint16_t duracionSeg = 8, emergenciaSeg = 180;      // la emergencia suena de 3 a 35 minutos (180 a 2100 s)
 bool autoActualizar = true;                              // actualizarse solo de madrugada (se apaga en Ajustes)
-bool feriadoWeb = false; char feriadoWebDia[11] = "";
+bool feriadoWeb = false; char feriadoWebDia[11] = "";   // feriadoWeb: hoy no suena aunque no sea feriado (botón o página); vale solo ese día
+bool suenaHoy = false; char suenaHoyDia[11] = "";       // suenaHoy: hoy es feriado del calendario pero suena igual (el botón amarillo lo anula); vale solo ese día
+char nombreTimbre[97] = "";                              // nombre que le pone el colegio (hasta 24 letras); el panel remoto lo muestra
 bool calNac = true;
 DiaManual manual[MAX_MANUAL]; int nMan = 0;
 Feriado fer[MAX_FER]; int nFer = 0; int64_t ferActualizadoMs = 0; String ferError = "";
@@ -69,7 +72,7 @@ SemaphoreHandle_t mtx;                      // protege el calendario (lo toca la
 #define SOLTAR() xSemaphoreGiveRecursive(mtx)
 
 /* ---------- estado ---------- */
-enum Tipo : uint8_t { T_NADA, T_TIMBRE, T_MANUAL, T_EMERG, T_AVISO };
+enum Tipo : uint8_t { T_NADA, T_TIMBRE, T_MANUAL, T_EMERG, T_AVISO, T_BUZZER };    // T_BUZZER: prueba remota, suena solo el buzzer interno (el relé no se toca)
 struct { Tipo tipo = T_NADA; char etiqueta[49] = ""; uint32_t fin = 0; uint32_t vence = 0; uint32_t ini = 0; bool conVence = false; } toque;
 bool rele = false;
 struct { bool activo = false; char fase[12] = ""; int pct = 0; uint32_t desde = 0; } upd;
@@ -180,7 +183,7 @@ uint32_t bloqueoSeg() { return (pinBloqueoHasta && !vencido(pinBloqueoHasta)) ? 
 void seguridadIniciar() {
   seg.begin("seg", false); pinActual = seg.getString("pin", ""); secreto = seg.getString("sec", "");
   if (!pinValido(pinActual)) { char b[5]; snprintf(b, sizeof b, "%04u", (unsigned)(esp_random() % 10000)); pinActual = b; seg.putString("pin", pinActual); secreto = ""; }
-  if (secreto.length() != 32) { secreto = aleatorioHex(32); seg.putString("sec", secreto); logf("PIN inicial generado (se ve en la pantalla con Manual + Feriado)"); }
+  if (secreto.length() != 32) { secreto = aleatorioHex(32); seg.putString("sec", secreto); logf("PIN inicial generado (se ve en la pantalla manteniendo el Feriado 3 s)"); }
   reinicios = seg.getUInt("boots", 0) + 1; seg.putUInt("boots", reinicios);
 #ifdef KYRO_DEPURAR
   logf("DEPURACION PIN=%s", pinActual.c_str());          // solo en las versiones de prueba
@@ -194,6 +197,19 @@ const char* textoReinicio(esp_reset_reason_t r) {
     case ESP_RST_EXT: return "Botón reset"; case ESP_RST_DEEPSLEEP: return "Despertó"; default: return "Desconocido";
   }
 }
+
+/* ---------- conexión remota (panel en internet) ---------- */
+String remotoUrl, remotoClave; bool remotoOn = false; volatile bool remotoYa = false;       // dirección del script de Google, clave de los timbres, si está encendida
+struct Evento { char n[7]; char t[100]; };                                                    // lo que se le avisa al panel: error, aviso o info
+Evento eventos[8]; int nEv = 0;
+void evento(const char* nivel, const char* fmt, ...) {
+  BLOQUEAR();
+  if (nEv >= 8) { memmove(eventos, eventos + 1, sizeof(Evento) * 7); nEv = 7; }
+  copiar(eventos[nEv].n, sizeof eventos[nEv].n, nivel);
+  va_list a; va_start(a, fmt); vsnprintf(eventos[nEv].t, sizeof eventos[nEv].t, fmt, a); va_end(a); nEv++;
+  SOLTAR();
+}
+std::vector<String> resultados;                         // respuestas a las órdenes del panel, a la espera de ser entregadas
 
 /* ---------- guardado en la memoria (LittleFS) ---------- */
 // Se escribe en "<archivo>.tmp" y recién cuando está completo se cambia el nombre (la operación es atómica): si se corta la luz o falla la
@@ -209,7 +225,7 @@ bool guardarJson(const char* ruta, JsonDocument& doc) {
 bool leerJson(const char* ruta, JsonDocument& doc) { File f = LittleFS.open(ruta, "r"); if (!f) return false; bool ok = !deserializeJson(doc, f); f.close(); return ok; }
 
 void guardarCfg() {
-  JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["feriadoWeb"] = feriadoWeb; d["feriadoWebDia"] = feriadoWebDia; d["calNac"] = calNac; d["autoAct"] = autoActualizar;
+  JsonDocument d; d["duracionSeg"] = duracionSeg; d["emergenciaSeg"] = emergenciaSeg; d["feriadoWeb"] = feriadoWeb; d["feriadoWebDia"] = feriadoWebDia; d["suenaHoy"] = suenaHoy; d["suenaHoyDia"] = suenaHoyDia; d["nombre"] = nombreTimbre; d["calNac"] = calNac; d["autoAct"] = autoActualizar;
   guardarJson("/cfg.json", d);
 }
 void guardarHorarios() {
@@ -233,8 +249,9 @@ void guardarFeriados() {
 void cargarTodo() {
   JsonDocument d;
   if (leerJson("/cfg.json", d)) {
-    int du = d["duracionSeg"] | 8, em = d["emergenciaSeg"] | 30; duracionSeg = (du >= 1 && du <= 60) ? du : 8; emergenciaSeg = (em >= 10 && em <= 120) ? em : 30; feriadoWeb = d["feriadoWeb"] | false; calNac = d["calNac"] | true; autoActualizar = d["autoAct"] | true;
+    int du = d["duracionSeg"] | 8, em = d["emergenciaSeg"] | 180; duracionSeg = (du >= 1 && du <= 60) ? du : 8; emergenciaSeg = (em >= 180 && em <= 2100) ? em : 180; feriadoWeb = d["feriadoWeb"] | false; calNac = d["calNac"] | true; autoActualizar = d["autoAct"] | true;
     copiar(feriadoWebDia, sizeof feriadoWebDia, d["feriadoWebDia"] | "");
+    suenaHoy = d["suenaHoy"] | false; copiar(suenaHoyDia, sizeof suenaHoyDia, d["suenaHoyDia"] | ""); copiar(nombreTimbre, sizeof nombreTimbre, d["nombre"] | "");
   }
   d.clear();
   if (leerJson("/horarios.json", d)) for (JsonObject o : d.as<JsonArray>()) {
@@ -258,6 +275,8 @@ void cargarTodo() {
     }
   }
   prefs.begin("wifi", false); wifiSsid = prefs.getString("ssid", ""); wifiClave = prefs.getString("clave", "");
+  remotoUrl = prefs.getString("rUrl", ""); remotoClave = prefs.getString("rKey", ""); remotoOn = prefs.getBool("rOn", false);
+  { JsonDocument r; if (!deserializeJson(r, prefs.getString("res", "[]"))) for (JsonObject o : r.as<JsonArray>()) { String x; serializeJson(o, x); resultados.push_back(x); } }
 }
 
 /* ---------- calendario ---------- */
@@ -279,10 +298,19 @@ bool infoDia(const char* f, DiaInfo& r) {
   SOLTAR(); return hay;
 }
 bool diaSilencioso(const char* f) { DiaInfo r; return infoDia(f, r) && r.silencio; }
+bool silencioCalendario() { if (!horaFijada) return false; char h[11]; hoyTxt(h); return diaSilencioso(h); }       // lo que dice el calendario para hoy, sin el botón
 bool silencioAhora() {
+  if (suenaHoy) return false;
   if (feriadoWeb) return true;
-  if (!horaFijada) return false;
-  char h[11]; hoyTxt(h); return diaSilencioso(h);
+  return silencioCalendario();
+}
+// Botón amarillo / interruptor de la página: lo que se pide es "hoy no suena" (true) u "hoy suena" (false). Si coincide con el calendario no hay
+// nada que anular; si no, queda anulado solo por hoy (mañana vuelve a mandar el calendario).
+void fijarFeriadoHoy(bool silencio) {
+  char h[11]; hoyTxt(h); bool cal = silencioCalendario();
+  feriadoWeb = silencio && !cal; suenaHoy = !silencio && cal;
+  copiar(feriadoWebDia, sizeof feriadoWebDia, feriadoWeb ? h : ""); copiar(suenaHoyDia, sizeof suenaHoyDia, suenaHoy ? h : "");
+  guardarCfg();
 }
 void ponerManual(const char* f, uint8_t modo, const char* motivo) {
   BLOQUEAR(); int i = 0; for (; i < nMan; i++) if (!strcmp(manual[i].fecha, f)) break;
@@ -296,12 +324,18 @@ void quitarManual(const char* f) {
 /* ---------- relé, buzzer y toques ---------- */
 void setRele(bool v) {
   if (v == rele) return; rele = v;
-  if (v) { pinMode(PIN_RELE, OUTPUT); digitalWrite(PIN_RELE, LOW); }     // módulo de nivel bajo: LOW lo activa
+  bool real = v && toque.tipo != T_BUZZER;                                // en la prueba solo suena el buzzer: el timbre de la pared no se activa
+#ifdef KYRO_RELE_TRANSISTOR
+  digitalWrite(PIN_RELE, real ? HIGH : LOW);                                // con un BC337 entre D26 y el IN del módulo: HIGH = activo, LOW = el transistor suelta el IN
+#else
+  if (real) { pinMode(PIN_RELE, OUTPUT); digitalWrite(PIN_RELE, LOW); }  // módulo de nivel bajo: LOW lo activa
   else pinMode(PIN_RELE, INPUT);                                         // apagar = soltar el pin (así el módulo apaga del todo a 3,3 V)
+#endif
   digitalWrite(PIN_BUZZER, v ? HIGH : LOW);
 }
 void iniciar(Tipo tipo, const char* etiqueta, uint32_t ms) {
-  if (ms > MAX_RELE_MS) ms = MAX_RELE_MS;
+  uint32_t tope = tipo == T_EMERG ? 2100000UL : MAX_RELE_MS;     // la emergencia puede sonar hasta 35 min (el relé va a golpes de 0,5 s, nunca queda encendido de corrido)
+  if (ms > tope) ms = tope;
   toque.tipo = tipo; copiar(toque.etiqueta, sizeof toque.etiqueta, etiqueta); toque.fin = millis() + ms; toque.ini = millis(); toque.conVence = false; setRele(true);
 }
 void parar() { toque.tipo = T_NADA; setRele(false); }
@@ -384,10 +418,8 @@ void tickEmergencia() {
   if (t >= 3000) { emHold = false; const char* e; emergencia(true, &e); }
 }
 void alternarFeriadoFisico() {
-  char h[11]; hoyTxt(h); DiaInfo r;
-  if (!feriadoWeb && horaFijada && infoDia(h, r) && r.silencio) return logf("Botón de feriado: hoy ya es feriado del calendario");
-  feriadoWeb = !feriadoWeb; copiar(feriadoWebDia, sizeof feriadoWebDia, feriadoWeb ? h : ""); guardarCfg();
-  logf(feriadoWeb ? "Botón de feriado: hoy no suena" : "Botón de feriado: hoy suena normal");
+  bool queda = !silencioAhora(); fijarFeriadoHoy(queda);
+  logf(queda ? "Botón de feriado: hoy no suena" : suenaHoy ? "Botón de feriado: hoy suena igual (se anuló el feriado)" : "Botón de feriado: hoy suena normal");
 }
 
 /* ---------- botones y LED de la caja ---------- */
@@ -401,21 +433,28 @@ int leerBoton(Boton& b) {
 }
 // Manual y Feriado apretados juntos: la pantalla muestra el QR y queda fijo 60 s aunque los suelte (se saca antes si toca otro botón).
 // Mientras tanto no suena el Manual ni se cambia el Feriado. El Feriado ahora actúa al soltar (si no fue parte de la combinación).
-bool qrFijoOn = false;
+// Feriado mantenido 3 s: la pantalla muestra el QR y el PIN 10 s (se saca si toca otro botón); el LED del Feriado destella cada segundo mientras se
+// mantiene y parpadea 3 s al llegar. No suena nada y no se cambia el Feriado.
+bool qrFijoOn = false, pinFijoOn = false, ferMant = false; uint32_t ferT0 = 0, ferParpHasta = 0, pinHasta = 0;
 void botones() {
-  static bool ferSolo = false, qrPin = false; static uint32_t qrHasta = 0;
+  static bool ferSolo = false, qrPin = false, ferLargo = false; static uint32_t qrHasta = 0;
   int e = leerBoton(bMan), f = leerBoton(bFer), em = leerBoton(bEme);
-  if (e == 1) { if (!bFer.estable) { qrPin = false; const char* er; if (!manualBajar(false, &er)) logf("Botón manual: %s", er); } } else if (e == -1) manualSoltar();
-  if (f == 1) { ferSolo = true; if (bMan.estable) manualSoltar(); else qrPin = false; }              // si el Manual ya estaba sonando, se corta
-  if (em == 1) { qrPin = false; emergenciaBajar(); } else if (em == -1) emergenciaCancelar();
+  if (e == 1) { pinFijoOn = false; if (!bFer.estable) { qrPin = false; const char* er; if (!manualBajar(false, &er)) logf("Botón manual: %s", er); } } else if (e == -1) manualSoltar();
+  if (f == 1) { ferSolo = true; ferLargo = false; ferT0 = millis(); ferParpHasta = 0; if (bMan.estable) manualSoltar(); else qrPin = false; }              // si el Manual ya estaba sonando, se corta
+  if (em == 1) { qrPin = false; pinFijoOn = false; emergenciaBajar(); } else if (em == -1) emergenciaCancelar();
   bool ambos = bMan.estable && bFer.estable;
   if (ambos) { ferSolo = false; qrPin = true; qrHasta = millis() + 60000; }
-  if (f == -1) { if (ferSolo) alternarFeriadoFisico(); ferSolo = false; }
+  if (ferSolo && !ferLargo && bFer.estable && millis() - ferT0 >= 3000) { ferLargo = true; pinFijoOn = true; pinHasta = millis() + 10000; ferParpHasta = millis() + 3000; logf("PIN a la vista en la pantalla (Feriado mantenido 3 s)"); }
+  if (f == -1) { if (ferSolo && !ferLargo) alternarFeriadoFisico(); ferSolo = false; ferLargo = false; }
+  ferMant = ferSolo && bFer.estable && !ferLargo;
   if (qrPin && vencido(qrHasta)) qrPin = false;
+  if (pinFijoOn && vencido(pinHasta)) pinFijoOn = false;
   qrFijoOn = ambos || qrPin;
 }
 void leds() {
-  bool ledFer = silencioAhora();                                                        // fijo: hoy no suena
+  bool ledFer = suenaHoy ? millis() % 2000 < 150 : silencioAhora();                    // feriado anulado: un destello cada 2 s · fijo: hoy no suena
+  if (ferMant) ledFer = (millis() - ferT0) % 1000 < 150;                                // un destello por segundo al mantener
+  else if (!vencido(ferParpHasta) && ferParpHasta) ledFer = (millis() / 250) % 2 == 0;  // parpadea 3 s al aparecer el PIN
   bool ledEm = toque.tipo == T_EMERG ? (millis() / 250) % 2 == 0 : (emHold && (millis() - emT0) % 1000 < 150);   // parpadea sonando; un destello por segundo al mantener
   bool ledMan = toque.tipo == T_TIMBRE || toque.tipo == T_MANUAL;                       // fijo mientras suena el timbre
   digitalWrite(PIN_LED_FER, ledFer); digitalWrite(PIN_LED_EME, ledEm); digitalWrite(PIN_LED_MAN, ledMan);
@@ -443,7 +482,7 @@ volatile uint32_t proxFeriados = 0; volatile bool pedirFeriadosYa = false;
 void wifiTick() {
   bool con = wifiRed();
   if (con && !estabaConectado) { logf("Wi-Fi conectada a %s: %s", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str()); pedirFeriadosYa = true; mdnsOk = false; }
-  if (!con && estabaConectado) logf("Se cayó la Wi-Fi");
+  if (!con && estabaConectado) { logf("Se cayó la Wi-Fi"); evento("aviso", "Se cayó la Wi-Fi"); }
   estabaConectado = con;
   if (con) {
     intentandoSta = false;
@@ -460,7 +499,7 @@ void wifiTick() {
 }
 
 /* ---------- tarea de red: feriados de internet y actualizaciones desde GitHub ---------- */
-volatile Job jobPedido = J_NADA; volatile bool jobListo = false; volatile int jobCodigo = 0; String jobRespuesta; String urlBin, versionNueva;
+volatile Job jobPedido = J_NADA; volatile bool jobListo = false; volatile int jobCodigo = 0; String jobRespuesta; String urlBin, versionNueva, versionPedida;
 
 // Lector de la respuesta de internet para ArduinoJson: espera a que lleguen los datos (la respuesta viene en varios pedazos por la red) en vez de
 // darla por terminada apenas no hay nada para leer en ese instante. Termina cuando se cierra la conexión o pasan 6 s sin recibir nada.
@@ -510,10 +549,11 @@ int cmpVersion(const String& a, const String& b) {            // -1, 0, 1 compar
 int buscarVersion(String& error) {
   NetworkClientSecure cli; cli.useBuiltinCACertBundle(); HTTPClient http;
   http.useHTTP10(true); http.setTimeout(8000); http.setUserAgent("KyroTimbre/" VERSION);
-  if (!http.begin(cli, String("https://api.github.com/repos/") + GITHUB_REPO + "/releases/latest")) { error = "No se pudo conectar con GitHub"; return 502; }
+  String ruta = versionPedida.length() ? "tags/v" + versionPedida : String("latest");          // el panel puede pedir una versión puntual (incluso una de prueba o una anterior)
+  if (!http.begin(cli, String("https://api.github.com/repos/") + GITHUB_REPO + "/releases/" + ruta)) { error = "No se pudo conectar con GitHub"; return 502; }
   http.addHeader("Accept", "application/vnd.github+json");
   int code = http.GET();
-  if (code == 404) { http.end(); error = "Todavía no hay versiones publicadas en GitHub"; return 404; }
+  if (code == 404) { http.end(); error = versionPedida.length() ? "No existe la versión " + versionPedida + " en GitHub" : String("Todavía no hay versiones publicadas en GitHub"); return 404; }
   if (code != 200) { http.end(); error = "GitHub no respondió (" + String(code) + ")"; return 502; }
   JsonDocument filtro; filtro["tag_name"] = true; filtro["assets"][0]["name"] = true; filtro["assets"][0]["browser_download_url"] = true;
   JsonDocument d; LectorHttp lec(http.getStreamPtr()); DeserializationError er = deserializeJson(d, lec, DeserializationOption::Filter(filtro)); http.end();
@@ -545,6 +585,91 @@ bool instalarDesdeGithub(String& error) {
   if (!Update.end(true)) { error = "El archivo no es válido"; return false; }
   copiar(upd.fase, sizeof upd.fase, "reiniciando"); upd.pct = 100; return true;
 }
+/* ---------- conexión remota: reporte al panel y órdenes ---------- */
+// Cada 5 min se le avisa al panel que el timbre está vivo y se le piden órdenes; cada 30 min se manda además el reporte completo.
+// El panel es un script de Google: contesta con una redirección (302) y la respuesta está en la dirección nueva, así que se sigue a mano.
+// Cada orden se cumple llamando a la propia API del timbre (127.0.0.1), así tiene las mismas validaciones que la página.
+void armarInforme(JsonDocument& d, bool completo); void informeEntregado();         // están en api.h
+std::vector<Orden> ordenes; volatile bool ordenesListas = false, ejecutandoOrdenes = false;
+volatile uint32_t proxContacto = 0; uint32_t proxCompleto = 0; uint8_t remotoFallos = 0; bool pedirCompleto = true;
+
+// 200 si el panel recibió el reporte (las órdenes quedan en `ordenes`), otro número si no
+int contactarRemoto(String& error) {
+  JsonDocument d; { GuardiaE g; armarInforme(d, pedirCompleto); }
+  String cuerpo; serializeJson(d, cuerpo); d.clear();
+  String url = remotoUrl; String respuesta; int code = 0;
+  for (int salto = 0; salto < 3; salto++) {
+    NetworkClientSecure cli; cli.useBuiltinCACertBundle(); HTTPClient http;
+    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS); http.setTimeout(8000); http.setUserAgent("KyroTimbre/" VERSION);
+    const char* cab[] = {"Location"}; http.collectHeaders(cab, 1);
+    if (!http.begin(cli, url)) { error = "No se pudo abrir la dirección del panel"; return 502; }
+    if (salto == 0) { http.addHeader("Content-Type", "text/plain"); code = http.POST(cuerpo); } else code = http.GET();
+    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) { url = http.header("Location"); http.end(); if (!url.length()) { error = "Redirección vacía"; return 502; } continue; }
+    if (code == 200) respuesta = http.getString();
+    http.end(); break;
+  }
+  if (code != 200) { error = "El panel no respondió (" + String(code) + ")"; return 502; }
+  JsonDocument r; if (deserializeJson(r, respuesta) || !(r["ok"] | false)) { error = "El panel rechazó el reporte"; if (r["error"].is<const char*>()) error += String(": ") + (r["error"] | ""); return 403; }
+  informeEntregado(); pedirCompleto = false;
+  for (JsonObject o : r["ordenes"].as<JsonArray>()) {
+    if (ordenes.size() >= 3) break;
+    ordenes.push_back({ String(o["o"] | ""), String(o["m"] | ""), String(o["r"] | ""), String(o["c"] | "") });
+    if (o["c"].is<JsonObject>() || o["c"].is<JsonArray>()) { String c; serializeJson(o["c"], c); ordenes.back().cuerpo = c; }
+  }
+  if (ordenes.size()) ordenesListas = true;
+  return 200;
+}
+// resumen corto de lo que contestó la API, para mostrar en el panel
+String resumenRespuesta(int codigo, const String& cuerpo) {
+  JsonDocument d; String t;
+  if (!deserializeJson(d, cuerpo)) {
+    if (d["error"].is<const char*>()) t = d["error"].as<const char*>();
+    else if (d["ultima"].is<const char*>()) t = String("Última versión: ") + d["ultima"].as<const char*>() + (d["hayNueva"] | false ? " (hay una nueva)" : " (ya la tiene)");
+  }
+  if (!t.length()) t = codigo >= 200 && codigo < 300 ? "Hecho" : "Falló (" + String(codigo) + ")";
+  if (t.length() > 120) { t.remove(120); }
+  return t;
+}
+void guardarResultado(const Orden& o, int codigo, const String& texto) {
+  JsonDocument d; d["o"] = o.id; d["c"] = codigo; d["r"] = texto; String x; serializeJson(d, x);
+  BLOQUEAR();
+  if (resultados.size() >= 6) resultados.erase(resultados.begin());
+  resultados.push_back(x);
+  String j = "["; for (size_t i = 0; i < resultados.size(); i++) { if (i) j += ","; j += resultados[i]; } j += "]"; prefs.putString("res", j);
+  SOLTAR();
+}
+bool ordenPermitida(const Orden& o) {
+  if (!o.ruta.startsWith("/") || o.ruta.length() > 60) return false;
+  if (o.ruta.startsWith("/remoto") || o.ruta.startsWith("/login") || o.ruta.startsWith("/info") || o.ruta.startsWith("/actualizacion/archivo")) return false;
+  return o.metodo == "POST" || o.metodo == "PUT";
+}
+void tareaOrdenes(void*) {
+  for (;;) {
+    if (ordenesListas) {
+      std::vector<Orden> lista = ordenes; ordenes.clear(); ejecutandoOrdenes = true; ordenesListas = false;
+      for (const Orden& o : lista) {
+        if (!ordenPermitida(o)) { guardarResultado(o, 403, "El timbre no acepta esa orden"); continue; }
+        // las órdenes que reinician el aparato dejan anotado el resultado ANTES de cumplirse (después ya no hay quién lo anote)
+        bool reinicia = o.ruta == "/reiniciar" || o.ruta == "/wifi" || o.ruta == "/actualizacion/instalar";
+        if (reinicia) guardarResultado(o, 200, o.ruta == "/wifi" ? "Hecho: el timbre cambia de red" : o.ruta == "/reiniciar" ? "Hecho: el timbre se reinicia" : "Hecho: el timbre baja e instala la versión");
+        String token; { GuardiaE g; token = tokenValido(); }
+        WiFiClient cli; HTTPClient http; http.setTimeout(50000); http.useHTTP10(true);
+        int c = 0; String resp;
+        if (http.begin(cli, "127.0.0.1", 80, "/api" + o.ruta)) {
+          http.addHeader("X-Token", token); http.addHeader("Content-Type", "application/json");
+          c = http.sendRequest(o.metodo.c_str(), o.cuerpo.length() ? o.cuerpo : String("{}")); if (c > 0) resp = http.getString(); http.end();
+        }
+        if (!reinicia || c != 200) {
+          if (reinicia) { BLOQUEAR(); if (resultados.size()) resultados.pop_back(); SOLTAR(); }        // la anotada de antemano era falsa: se cambia por la real
+          guardarResultado(o, c > 0 ? c : 504, c > 0 ? resumenRespuesta(c, resp) : String("El timbre no pudo cumplir la orden"));
+        }
+        logf("Orden remota %s %s -> %d", o.metodo.c_str(), o.ruta.c_str(), c);
+      }
+      pedirCompleto = true; proxContacto = millis() + 4000; ejecutandoOrdenes = false;     // avisa pronto el resultado y cómo quedó el timbre
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+}
 void tareaRed(void*) {
   for (;;) {
     Job j = jobPedido;
@@ -561,9 +686,17 @@ void tareaRed(void*) {
           if (ok) { prefs.putBool("actNoche", true); seg.putString("otaVer", versionNueva); anotarParticion(); reiniciarEn = millis() + 1500; } else { logf("Actualización automática fallida: %s", error.c_str()); upd.activo = false; }
         } else { jobCodigo = c; if (c == 200) logf("Actualización automática: ya tiene la última versión (%s)", VERSION); else logf("Actualización automática: %s", error.c_str()); }
       }
+      else if (j == J_REMOTO) {
+        jobCodigo = contactarRemoto(error);
+        if (jobCodigo == 200) remotoFallos = 0;
+        else {                                         // reintenta cada vez más espaciado: 5, 10, 20, 40 y 60 min
+          if (remotoFallos < 250) remotoFallos++;
+          proxContacto = millis() + (uint32_t)min(60, 5 << min((int)remotoFallos - 1, 4)) * 60000UL; logf("Panel remoto: %s", error.c_str());
+        }
+      }
       else if (j == J_INSTALAR) {
         parar(); upd.activo = true; upd.pct = 0; upd.desde = millis(); copiar(upd.fase, sizeof upd.fase, "descargando");
-        bool ok = instalarDesdeGithub(error); jobCodigo = ok ? 200 : 502; if (!ok) logf("Actualización fallida: %s", error.c_str());
+        bool ok = instalarDesdeGithub(error); jobCodigo = ok ? 200 : 502; if (!ok) { logf("Actualización fallida: %s", error.c_str()); evento("error", "Actualización fallida: %s", error.c_str()); }
         if (ok) { seg.putString("otaVer", versionNueva); anotarParticion(); reiniciarEn = millis() + 1500; } else upd.activo = false;
       }
       jobRespuesta = error; jobListo = true; jobPedido = J_NADA;
@@ -585,12 +718,27 @@ int hacerTrabajo(Job j, String& error, uint32_t maxMs) {
   error = jobRespuesta; return jobCodigo;
 }
 void mantenimientoRed() {
-  if (!wifiRed() || !horaFijada || jobPedido != J_NADA || toque.tipo != T_NADA || upd.activo) return;
-  if (pedirFeriadosYa || (proxFeriados && vencido(proxFeriados))) { pedirFeriadosYa = false; proxFeriados = millis() + 15UL * 60000UL; jobListo = false; jobPedido = J_FERIADOS; return; }
+  if (!wifiRed() || jobPedido != J_NADA || toque.tipo != T_NADA || upd.activo) return;
+  if (horaFijada && (pedirFeriadosYa || (proxFeriados && vencido(proxFeriados)))) { pedirFeriadosYa = false; proxFeriados = millis() + 15UL * 60000UL; jobListo = false; jobPedido = J_FERIADOS; return; }
+  // Conexión remota: no se contacta si suena algo, si se está actualizando, si la memoria está muy partida (la conexión segura necesita un bloque
+  // grande) o si hay un timbre en el próximo minuto y medio. Si falla, reintenta cada vez más espaciado (hasta 1 hora).
+  if (remotoOn && remotoUrl.length() && remotoClave.length() && !ordenesListas && !ejecutandoOrdenes) {
+    if (remotoYa) { remotoYa = false; pedirCompleto = true; proxContacto = millis(); }
+    if (proxContacto == 0) proxContacto = millis() + 25000;                              // el primer reporte, 25 s después de que haya red
+    if (vencido(proxContacto)) {
+      Proximo p; bool cerca = proximo(p) && p.dia == 0 && p.enSeg < 90;
+      if (cerca) proxContacto = millis() + 120000;
+      else if (ESP.getMaxAllocHeap() < 28000) { proxContacto = millis() + 120000; if (remotoFallos < 250) remotoFallos++; if (remotoFallos == 3) evento("aviso", "Poca memoria libre para conectarse al panel (%u bytes)", (unsigned)ESP.getMaxAllocHeap()); }
+      else {
+        if (vencido(proxCompleto)) { pedirCompleto = true; proxCompleto = millis() + 30UL * 60000UL; }
+        proxContacto = millis() + 5UL * 60000UL; jobListo = false; jobPedido = J_REMOTO; return;
+      }
+    }
+  }
   // Actualización automática: una vez por noche, entre las 3:00 y las 4:00 (el minuto depende de cada aparato, para que no consulten todos juntos).
   // No se hace si suena algo ni si hay un timbre programado en los próximos 10 minutos (por ejemplo, una fábrica con turno de noche).
   static uint32_t ultimaVez = 0; static int diaAuto = -1; static const int minutoAuto = (int)(ESP.getEfuseMac() % 50);
-  if (!autoActualizar || millis() - ultimaVez < 5000) return;
+  if (!horaFijada || !autoActualizar || millis() - ultimaVez < 5000) return;
   ultimaVez = millis();
   Campos c = campos(time(nullptr)); int hoy = c.mo * 32 + c.d;
   if (c.h != 3 || c.mi < minutoAuto || hoy == diaAuto) return;
@@ -617,13 +765,21 @@ void mantenimiento() {
     Proximo p; bool cerca = proximo(p) && p.dia == 0 && p.enSeg < 600;
     if ((noche || partida) && !cerca) { logf(partida ? "Reinicio programado: la memoria libre está muy partida" : "Reinicio programado de la madrugada"); reiniciarEn = millis() + 500; }
   }
-  if (horaFijada && feriadoWeb) { char h[11]; hoyTxt(h); if (strcmp(feriadoWebDia, h)) { feriadoWeb = false; feriadoWebDia[0] = 0; guardarCfg(); logf("Feriado de hoy: se apagó solo (nuevo día)"); } }
+  if (horaFijada && (feriadoWeb || suenaHoy)) {
+    char h[11]; hoyTxt(h);
+    if ((feriadoWeb && strcmp(feriadoWebDia, h)) || (suenaHoy && strcmp(suenaHoyDia, h))) { feriadoWeb = suenaHoy = false; feriadoWebDia[0] = suenaHoyDia[0] = 0; guardarCfg(); logf("Feriado de hoy: vuelve a mandar el calendario (nuevo día)"); }
+  }
   mantenimientoRed();
 }
 
 void setup() {
   // lo primero: el relé apagado y los LED en cero (el pin del relé queda suelto)
-  pinMode(PIN_RELE, INPUT); pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
+#ifdef KYRO_RELE_TRANSISTOR
+  pinMode(PIN_RELE, OUTPUT); digitalWrite(PIN_RELE, LOW);
+#else
+  pinMode(PIN_RELE, INPUT);
+#endif
+  pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_LED_MAN, OUTPUT); pinMode(PIN_LED_EME, OUTPUT); pinMode(PIN_LED_FER, OUTPUT);
   pinMode(PIN_MANUAL, INPUT_PULLUP); pinMode(PIN_EMERG, INPUT_PULLUP); pinMode(PIN_FERIADO, INPUT_PULLUP);
   Serial.begin(115200); logf("Kyro Timbre %s", VERSION);
@@ -633,11 +789,12 @@ void setup() {
   if (!LittleFS.begin(true)) logf("No se pudo abrir la memoria");
   cargarTodo();
   seguridadIniciar(); motivoReinicio = textoReinicio(esp_reset_reason()); logf("Arranque %s (reinicio número %u): %s", VERSION, (unsigned)reinicios, motivoReinicio);
+  { esp_reset_reason_t rr = esp_reset_reason(); evento(rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT || rr == ESP_RST_BROWNOUT ? "error" : "info", "Arranque %s: %s", VERSION, motivoReinicio); }
   { String esperada = seg.getString("otaPart", ""), nueva = seg.getString("otaVer", "");       // si se instaló una versión, se anotó en qué partición iba a arrancar
     if (esperada.length()) {
       const esp_partition_t* ahora = esp_ota_get_running_partition();
       if (ahora && esperada == ahora->label) logf("Versión nueva %s en prueba (se confirma a los 60 s si anda bien)", VERSION);       // la marca se borra recién cuando se confirma
-      else { seg.remove("otaPart"); seg.remove("otaVer"); logf("La versión nueva (%s) no arrancó bien: el aparato volvió solo a la %s", nueva.length() ? nueva.c_str() : "?", VERSION); }
+      else { seg.remove("otaPart"); seg.remove("otaVer"); logf("La versión nueva (%s) no arrancó bien: el aparato volvió solo a la %s", nueva.length() ? nueva.c_str() : "?", VERSION); evento("error", "La versión nueva (%s) no arrancó bien: volvió a la %s", nueva.length() ? nueva.c_str() : "?", VERSION); }
     } }
 #ifdef KYRO_MALO
   delay(3000); abort();                                    // solo para probar la vuelta atrás: una versión que se cuelga a propósito
@@ -650,6 +807,7 @@ void setup() {
   sntp_set_time_sync_notification_cb(alSincronizar); configTime(0, 0, "pool.ntp.org", "time.google.com");
   apiIniciar();
   xTaskCreatePinnedToCore(tareaRed, "red", 20480, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(tareaOrdenes, "ordenes", 8192, nullptr, 1, nullptr, 0);
   xTaskCreatePinnedToCore(tareaWeb, "web", 10240, nullptr, 1, nullptr, 0);
   // al encenderse: bip, bip, bip con el buzzer (el relé no se toca, el timbre de la pared no suena); no se repite en los reinicios del propio programa
   if (prefs.getBool("actNoche", false)) {                  // se actualizó solo de madrugada: solo dos bips cortos, para no despertar a nadie
@@ -668,7 +826,7 @@ void tareaWeb(void*) { for (;;) { server.handleClient(); webLatidos++; vTaskDela
 extern "C" bool verifyRollbackLater() { return true; }
 void validarVersion() {
   static bool hecho = false; static uint32_t vueltas = 0; if (hecho) return; vueltas++;
-  if (millis() > 60000 && vueltas > 3000 && webLatidos > 100) { esp_ota_mark_app_valid_cancel_rollback(); hecho = true; if (seg.isKey("otaPart")) { seg.remove("otaPart"); seg.remove("otaVer"); logf("Actualización completada: ahora es la versión %s", VERSION); } else logf("Versión %s validada", VERSION); }
+  if (millis() > 60000 && vueltas > 3000 && webLatidos > 100) { esp_ota_mark_app_valid_cancel_rollback(); hecho = true; if (seg.isKey("otaPart")) { seg.remove("otaPart"); seg.remove("otaVer"); logf("Actualización completada: ahora es la versión %s", VERSION); evento("info", "Actualización completada: versión %s", VERSION); } else logf("Versión %s validada", VERSION); }
 }
 
 void loop() {
@@ -681,7 +839,7 @@ void loop() {
     pantallaTick();
     validarVersion();
     // un reinicio pedido espera a que termine de sonar lo que esté sonando (como mucho 2,5 minutos)
-    if (reiniciarEn && vencido(reiniciarEn) && (toque.tipo == T_NADA || vencido(reiniciarEn + 150000UL))) { logf("Reiniciando"); delay(100); ESP.restart(); }
+    if (reiniciarEn && vencido(reiniciarEn) && (toque.tipo == T_NADA || (toque.tipo != T_EMERG && vencido(reiniciarEn + 150000UL)))) { logf("Reiniciando"); delay(100); ESP.restart(); }
   }
   delay(2);
 }

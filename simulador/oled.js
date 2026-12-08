@@ -104,8 +104,10 @@
     u.setDrawColor(1);
     izquierda(!red ? 'Conectate a' : sinHora ? 'Sin hora' : 'Escaneá', x, 14, w, F(TXT, 1, 3));                    // sin hora: el QR sirve para ponerla desde el celular
     izquierda(!red ? 'Kyro-Timbre' : sinHora ? 'Escaneá' : 'para abrir', x, 28, w, F(TXT, 1, 3));
-    if (conPin) {                                                                          // Manual + Feriado: además del QR se ve el PIN
-      izquierda('PIN', x, 42, w, CH); u.setFont('helvB14_tf'); u.drawStr(x, 60, String(N.pin ? N.pin() : '1234')); return;
+    if (conPin) {                                                                          // Feriado mantenido 3 s: además del QR se ve el PIN
+      izquierda('PIN', x, 42, w, CH); u.setFont('helvB14_tf'); u.drawStr(x, 60, String(N.pin ? N.pin() : '1234'));
+      const cu = String(window.PINRESTA || 0); u.setFont('5x8_tf'); u.drawStr(127 - u.getStrWidth(cu), 63, cu); return;   // cuenta regresiva (10 a 0) en la esquina
+
     }
     u.setFont('6x12_tf');
     if (u.getUTF8Width(ip) <= w) { izquierda(red ? ip : 'y escaneá', x, 44, w, CH); izquierda(red ? 'timbre.local' : ip, x, 59, w, CH); }
@@ -129,7 +131,7 @@
     if (e.silencio) { u.drawBox(0, 47, 128, 17); u.setDrawColor(0); centrado('HOY NO SUENA', 60, F(TIT, 3, 3), 122); u.setDrawColor(1); }
     else if (e.proximo) {
       const p = e.proximo;
-      cartel(`Próximo ${p.hora} - ${p.etiqueta}`, 62, t);                            // "Próximo 08:10 - Entrada", sin el día
+      cartel(`${e.suenaHoy ? 'Feriado anulado: suena. ' : ''}Próximo ${p.hora} - ${p.etiqueta}`, 62, t);   // "Próximo 08:10 - Entrada", sin el día; si se anuló el feriado, lo avisa
     } else { u.setFont('helvB10_tf'); centrado('Sin horarios', 62, TXT.slice(0, 2)); }
   }
 
@@ -141,7 +143,7 @@
     else if (e.update) pActualizando(e.update);
     else if (e.sonando && e.sonando.tipo === 'manual') pManual();
     else if (e.sonando && e.sonando.tipo === 'timbre') pSonando(e);
-    else if (window.QRFIJO) pQR(e, false, true);             // Manual + Feriado apretados juntos
+    else if (window.PINFIJO || window.QRFIJO) pQR(e, false, !!window.PINFIJO);   // Feriado mantenido 3 s: QR y PIN · Manual + Feriado juntos: solo el QR
     else if (!e.horaOk) pQR(e, true);                         // sin hora: se muestra el QR para abrir la página y ponerla
     else if (Math.floor(t / 1000) % 14 >= 9) pQR(e);         // cada 14 s, 5 s muestra el QR con la dirección
     else pHora(e, t);

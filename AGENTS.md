@@ -8,6 +8,6 @@
 - `web/` es la página real; `simulador/nucleo.js` es la misma lógica que tendrá el firmware y responde a la misma API (`/api/*`). Si cambia la API, cambiar las dos cosas.
 - Probar en Chrome con `abrir-simulador.bat` (usa `simulador/servidor.py`, un servidor sin caché en el puerto 8765).
 - La pantalla OLED del simulador (`simulador/oled.js`) es un calco de `firmware/timbre/pantalla.h`: mismas posiciones y las mismas fuentes de U8g2 (`u8g2.js` las decodifica; `u8g2-fuentes.js` se generó de `u8g2_fonts.c`). Si cambia una pantalla, cambiar las dos. Si se usa otra fuente de U8g2, agregarla a `u8g2-fuentes.js`.
-- Después de cambiar el firmware correr `python firmware/pruebas/correr.py` (deben pasar las 7 tandas) y compilar sin avisos. Probar en la placa lo que la PC no puede (Wi-Fi, actualización, cortes de luz). Anotar cada cambio y cada prueba en `BITACORA.md`.
+- Después de cambiar el firmware correr `python firmware/pruebas/correr.py` (deben pasar las 8 tandas) y compilar sin avisos. Probar en la placa lo que la PC no puede (Wi-Fi, actualización, cortes de luz). Anotar cada cambio y cada prueba en `BITACORA.md`.
 - La API exige PIN (`X-Token`) salvo `/api/info` y `/api/login`. Si se agrega una ruta, queda protegida sola; si cambia la API, cambiar también `simulador/nucleo.js` y `firmware/timbre/api.h`.
 - La actualización automática instala sola en todos los timbres: no publicar una versión sin haberla probado en la placa (incluida la vuelta atrás) y sin que el usuario lo pida. Si es de prueba, publicarla como pre-release (`/releases/latest` la ignora).

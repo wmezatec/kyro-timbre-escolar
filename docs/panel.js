@@ -4,7 +4,7 @@
    si no, solo mientras la pestaña está abierta (sessionStorage). */
 const $ = s => document.querySelector(s);
 const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const ic = n => `<svg class="ic${['campana', 'alerta', 'lista', 'mail', 'calendario'].includes(n) ? ' col' : ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;      // los íconos con relleno amarillo llevan contorno negro, también sobre botones verdes o rojos
 const DIAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 let datos = null, clave = localStorage.getItem('kyroClave') || sessionStorage.getItem('kyroClave') || '', url = window.KYRO_URL || localStorage.getItem('kyroUrl') || '';
 const borrador = {};
@@ -90,17 +90,37 @@ function tarjetaAvisos() {
         : '<p>No hay ningún mail cargado: <b>no se manda ningún aviso</b>.</p>'}
     ${!c.reportes && n ? '<p class="suave">Están cargados pero los avisos están apagados: no les llega nada.</p>' : ''}</div>`;
 }
+let vistaTimbre = null, colapsado = false;           // qué timbre se está mirando (null = la lista de tarjetas) y si su encabezado está recogido
+function grillaTimbres(excluir) {
+  return '<div class="grilla-timbres">' + datos.timbres.filter(t => t.id !== excluir).map(t => {
+    const e = (t.datos && t.datos.estado) || {};
+    return `<button type="button" class="mini" data-abrir="${esc(t.id)}"><span class="mini-cab"><span class="luz ${luz(t)}"></span><b>${esc(t.nombre)}</b></span>
+      <span class="mini-pie">${textoLuz(t)} · ${hace(t.ultimoMs)}</span><span class="mini-pie">${e.proximo ? 'Próximo ' + esc(e.proximo.hora) + ' · ' + esc(e.proximo.etiqueta) : 'v' + esc(t.version || '—')}</span></button>`;
+  }).join('') + '</div>';
+}
 function dibujarTimbres() {
   const p = $('#p-timbres');
-  if (!datos.timbres.length) { p.innerHTML = tarjetaAvisos() + `<div class="tarjeta vacia">${ic('campana')}<h2>Todavía no hay timbres</h2><p>Cuando un timbre tenga cargada la conexión remota (Ajustes del timbre) aparece acá solo, a los pocos minutos.</p></div>`; irAjustes(p); return; }
+  if (!datos.timbres.length) { p.innerHTML = `<div class="tarjeta vacia">${ic('campana')}<h2>Todavía no hay timbres</h2><p>Cuando un timbre tenga cargada la conexión remota (Ajustes del timbre) aparece acá solo, a los pocos minutos.</p></div>` + tarjetaAvisos(); irAjustes(p); return; }
   const abiertos = {}; p.querySelectorAll('article').forEach(a => { abiertos[a.dataset.id] = [...a.querySelectorAll('details')].map(d => d.open); });
-  p.innerHTML = tarjetaAvisos() + datos.timbres.map(t => {
+  if (vistaTimbre && !datos.timbres.some(x => x.id === vistaTimbre)) vistaTimbre = null;
+  p.innerHTML = (vistaTimbre ? '<button type="button" class="btn chico volver" data-volver>← Volver a los timbres</button>' : '') + datos.timbres.filter(t => t.id === vistaTimbre).map(t => {
     const e = (t.datos && t.datos.estado) || {}, d = e.diag || {}, w = e.wifi || {}, pend = datos.ordenes.filter(o => o.timbre === t.id && (o.estado === 'pendiente' || o.estado === 'enviada')).length;
     const prox = e.proximo ? e.proximo.hora + ' · ' + esc(e.proximo.etiqueta) : '—';
-    return `<article class="tarjeta timbre" data-id="${esc(t.id)}">
-      <div class="cab"><span class="luz ${luz(t)}" title="${textoLuz(t)}"></span><h2>${esc(t.nombre)}</h2><span class="etq">${textoLuz(t)}</span>
+    return `<article class="tarjeta timbre ${colapsado ? 'colapsada' : ''}" data-id="${esc(t.id)}">
+      <div class="cab" data-colapsar title="Tocá para recoger o abrir"><span class="luz ${luz(t)}" title="${textoLuz(t)}"></span><h2>${esc(t.nombre)}</h2><span class="etq">${textoLuz(t)}</span>
         ${t.silenciado ? '<span class="etq aviso">Sin avisos por mail</span>' : ''}${pend ? `<span class="etq aviso">${pend} orden${pend > 1 ? 'es' : ''} en camino</span>` : ''}</div>
       <p class="suave">Último contacto ${hace(t.ultimoMs)} (${fechaHora(t.ultimoMs)}) · reporta cada 30 min y mira órdenes cada 5</p>
+      <div class="controles">
+        <label class="seg">Hacer sonar (segundos)<input type="number" min="1" max="10" value="3" data-f="seg"></label>
+        <div class="botones">
+          <button class="btn verde" data-a="tocar" type="button">${ic('campana')}Hacer sonar</button>
+          <button class="btn rojo" data-a="parar" type="button">${ic('stop')}Parar</button>
+          <button class="btn" data-a="feriado1" type="button">${ic('calendario')}Hoy no suena</button>
+          <button class="btn" data-a="feriado0" type="button">${ic('campana')}Hoy suena normal</button>
+          <button class="btn rojo" data-a="emergencia" type="button">${ic('alerta')}Emergencia</button>
+          <button class="btn" data-a="emergenciaStop" type="button">${ic('stop')}Detener emergencia</button>
+        </div>
+      </div>
       <div class="dato">
         <div><small>${ic('chip')}Versión</small><b>${esc(t.version || e.version || '—')}</b></div>
         <div><small>${ic('reloj')}Próximo timbre</small><b>${prox}</b></div>
@@ -114,17 +134,6 @@ function dibujarTimbres() {
         <div><small>${ic('memoria')}Memoria: bloque libre / mínimo</small><b>${d.heapBloque ? Math.round(d.heapBloque / 1024) + ' KB / ' + Math.round(d.heapMinimo / 1024) + ' KB' : '—'}</b></div>
         <div><small>${ic('calendario')}Hoy</small><b>${e.feriadoHoy ? esc(e.feriadoHoy.motivo) + (e.feriadoHoy.silencio ? ' (silencio)' : '') : e.silencio ? 'Silencio' : 'Día normal'}</b></div>
         <div><small>${ic('llave')}PIN del timbre</small><b><span class="pin" data-pin="${esc(t.pin)}">${t.pin ? '••••' : '—'}</span> ${t.pin ? '<button class="btn chico" data-a="verpin" type="button">ver</button>' : ''}</b></div>
-      </div>
-      <div class="fila">
-        <label>Hacer sonar (segundos)<input type="number" min="1" max="10" value="3" data-f="seg"></label>
-        <button class="btn verde" data-a="tocar" type="button">${ic('campana')}Hacer sonar</button>
-        <button class="btn rojo" data-a="parar" type="button">${ic('stop')}Parar</button>
-      </div>
-      <div class="fila">
-        <button class="btn" data-a="feriado1" type="button">${ic('calendario')}Hoy no suena</button>
-        <button class="btn" data-a="feriado0" type="button">${ic('campana')}Hoy suena normal</button>
-        <button class="btn rojo" data-a="emergencia" type="button">${ic('alerta')}Emergencia</button>
-        <button class="btn" data-a="emergenciaStop" type="button">${ic('stop')}Detener emergencia</button>
       </div>
       <details><summary>Horarios de los timbres</summary><div data-z="horarios"></div></details>
       <details><summary>Calendario y feriados</summary><div data-z="calendario">${Cal.html(t)}</div></details>
@@ -147,12 +156,15 @@ function dibujarTimbres() {
         <div class="fila"><button class="btn" data-a="hora" type="button">Poner la hora de este aparato</button><button class="btn" data-a="reiniciar" type="button">${ic('reinicio')}Reiniciar el timbre</button></div>
       </details>
       <details><summary>Nombre y avisos de este timbre</summary>
-        <div class="fila"><label>Nombre<input data-f="nombre" value="${esc(t.nombre)}" maxlength="40"></label><button class="btn" data-a="nombre" type="button">Guardar nombre</button></div>
+        <div class="fila"><label>Nombre<input data-f="nombre" value="${esc(t.nombre)}" maxlength="24"></label><button class="btn" data-a="nombre" type="button">Cambiar nombre</button></div>
         <div class="fila"><label class="casilla"><input type="checkbox" data-f="silenciado" ${t.silenciado ? 'checked' : ''}> No mandar mails de este timbre</label><button class="btn" data-a="silencio" type="button">Guardar</button>
         <button class="btn rojo" data-a="borrar" type="button">Quitar del panel</button></div>
       </details>
     </article>`;
-  }).join('');
+  }).join('') + (vistaTimbre ? (colapsado ? grillaTimbres(vistaTimbre) : '') : grillaTimbres() + tarjetaAvisos());
+  p.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => { vistaTimbre = b.dataset.abrir; colapsado = false; dibujarTimbres(); window.scrollTo(0, 0); });
+  const vb = p.querySelector('[data-volver]'); if (vb) vb.onclick = () => { vistaTimbre = null; colapsado = false; dibujarTimbres(); window.scrollTo(0, 0); };
+  const cb = p.querySelector('[data-colapsar]'); if (cb) cb.onclick = () => { colapsado = !colapsado; dibujarTimbres(); };
   p.querySelectorAll('details').forEach(det => det.addEventListener('toggle', () => {
     if (!det.open) return; const art = det.closest('article');
     if (det.querySelector('[data-z=horarios]')) abrirHorarios(art);
@@ -218,7 +230,7 @@ async function accion(b) {
   const nombre = (datos.timbres.find(x => x.id === id) || {}).nombre;
   switch (a) {
     case 'verpin': { const s = b.previousElementSibling || art.querySelector('.pin'); const sp = art.querySelector('.pin'); sp.textContent = sp.textContent === '••••' ? sp.dataset.pin : '••••'; b.textContent = sp.textContent === '••••' ? 'ver' : 'ocultar'; return; }
-    case 'tocar': { const s = Number(f('seg').value); if (!(s >= 1 && s <= 10)) return avisar('Entre 1 y 10 segundos', true); if (!confirm('¿Hacer sonar el timbre de "' + nombre + '" durante ' + s + ' s?')) return; return orden(id, 'POST', '/tocar', { seg: s }); }
+    case 'tocar': { const s = Number(f('seg').value); if (!(s >= 1 && s <= 10)) return avisar('Entre 1 y 10 segundos', true); if (!confirm('¿Hacer sonar el buzzer de "' + nombre + '" durante ' + s + ' s? (es una prueba: el timbre de la pared no suena)')) return; return orden(id, 'POST', '/tocar', { seg: s }); }
     case 'parar': return orden(id, 'POST', '/parar', {});
     case 'emergencia': if (!confirm('¿Activar la EMERGENCIA en "' + nombre + '"?\n\nOjo: la orden tarda hasta 5 minutos en llegar. Para una emergencia real, usá el botón del aparato.')) return; return orden(id, 'POST', '/emergencia', { accion: 'start' });
     case 'emergenciaStop': return orden(id, 'POST', '/emergencia', { accion: 'stop' });
@@ -232,7 +244,7 @@ async function accion(b) {
     case 'reiniciar': if (!confirm('¿Reiniciar "' + nombre + '"?')) return; return orden(id, 'POST', '/reiniciar', {});
     case 'feriado1': if (!confirm('¿Que hoy NO suene el timbre de "' + nombre + '"?')) return; return orden(id, 'POST', '/feriado', { activo: true });
     case 'feriado0': return orden(id, 'POST', '/feriado', { activo: false });
-    case 'nombre': return guardar({ accion: 'timbre', id: id, nombre: f('nombre').value }, 'Nombre guardado');
+    case 'nombre': { const n = f('nombre').value.trim(); if ([...n].length > 24) return avisar('El nombre va hasta 24 letras', true); return orden(id, 'PUT', '/nombre', { nombre: n }); }
     case 'silencio': return guardar({ accion: 'timbre', id: id, silenciado: f('silenciado').checked }, 'Guardado');
     case 'borrar': if (!confirm('¿Quitar "' + nombre + '" del panel? Si sigue reportando, vuelve a aparecer.')) return; return guardar({ accion: 'timbre', id: id, borrar: true }, 'Quitado');
   }

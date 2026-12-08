@@ -21,7 +21,7 @@ b = ino.index('int buscarVersion')
 cmp_ = ino[a:b]
 extra = '''
 bool apActivo = false, intentandoSta = false; uint32_t wifiT0 = 0;
-volatile Job jobPedido = J_NADA; volatile bool jobListo = false; volatile int jobCodigo = 0; String jobRespuesta, urlBin, versionNueva;
+volatile Job jobPedido = J_NADA; volatile bool jobListo = false; volatile int jobCodigo = 0; String jobRespuesta, urlBin, versionNueva, versionPedida;
 int hacerTrabajo(Job, String& e, uint32_t) { e = "sin red (prueba)"; return 502; }
 '''
 api = api.replace('#pragma once', '')

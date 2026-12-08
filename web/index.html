@@ -153,11 +153,17 @@
           </label>
           <label class="campo">Emergencia suena durante
             <select id="aj-emerg">
-              <option value="10">10 segundos</option><option value="20">20 segundos</option>
-              <option value="30">30 segundos</option><option value="60">1 minuto</option>
-              <option value="90">1 minuto y medio</option><option value="120">2 minutos</option>
+              <option value="180">3 minutos</option><option value="300">5 minutos</option><option value="600">10 minutos</option><option value="900">15 minutos</option><option value="1200">20 minutos</option><option value="1500">25 minutos</option><option value="1800">30 minutos</option><option value="2100">35 minutos</option>
             </select>
           </label>
+        </div>
+
+        <div class="card ancho">
+          <h2>Nombre del timbre</h2>
+          <label class="campo">Cómo se llama este timbre (por ejemplo, Colegio San Miguel)
+            <input type="text" id="aj-nombre" maxlength="24" placeholder="Sin nombre" autocomplete="off">
+          </label>
+          <button class="btn" id="btn-nombre">Guardar nombre</button>
         </div>
 
         <div class="card">
@@ -190,6 +196,23 @@
             <div class="barra"><i id="upd-barra"></i></div>
             <span id="upd-fase"></span>
           </div>
+        </div>
+
+        <div class="card ancho">
+          <h2>Conexión remota</h2>
+          <p class="nota">Para ver y manejar este timbre desde internet con el panel (estado, horarios, sonar, avisos por mail). Hace falta Wi-Fi con internet.</p>
+          <label class="fila-sw">
+            <span class="txt"><b>Conectar con el panel</b><em id="rem-sub">Apagada</em></span>
+            <span class="interruptor"><input type="checkbox" id="rem-on" aria-label="Conectar con el panel"><span></span></span>
+          </label>
+          <label class="campo">Dirección del panel (script de Google)
+            <input type="text" id="rem-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="campo">Clave de los timbres
+            <input type="password" id="rem-clave" placeholder="Ya está cargada: dejala vacía para no cambiarla" autocomplete="off">
+          </label>
+          <button class="btn" id="btn-remoto">Guardar conexión</button>
+          <p class="nota">Identificador de este timbre en el panel: <b id="rem-id">—</b></p>
         </div>
 
         <div class="card">
