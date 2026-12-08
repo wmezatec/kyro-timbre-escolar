@@ -240,3 +240,7 @@ th { font-size: .75rem; text-transform: uppercase; color: var(--muted); }
 .mini-cab .luz { width: 16px; height: 16px; }
 .mini-pie { font-size: .95rem; }
 .mini-info { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+
+/* cuenta regresiva de una orden en camino */
+.cuenta-barra { margin: 10px 0; padding: 10px 18px; background: var(--yel); color: var(--ink); border-radius: 999px; box-shadow: var(--lift-s); font-size: .95rem; }
+.mini-cuenta { background: var(--yel); color: var(--ink) !important; padding: 2px 12px; border-radius: 999px; font-weight: 800; }

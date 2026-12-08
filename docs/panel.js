@@ -49,7 +49,7 @@ $('#formEntrada').addEventListener('submit', async e => {
     if (!j.ok) { clave = ''; return ($('#errEntrada').textContent = j.error || 'No se pudo entrar'); }
     const rec = $('#recordar').checked; guardarClave(rec); if (rec) localStorage.setItem('kyroRecordar', '1'); else localStorage.removeItem('kyroRecordar');
     if (!window.KYRO_URL) localStorage.setItem('kyroUrl', url);
-    datos = j; $('#entrada').hidden = true; $('#app').hidden = false; dibujar();
+    datos = j; datos._local = Date.now(); $('#entrada').hidden = true; $('#app').hidden = false; dibujar();
   } catch (x) { $('#errEntrada').textContent = 'No hay conexión con Google o la dirección no es correcta'; }
 });
 document.querySelectorAll('.btnSalir').forEach(b => b.onclick = () => { olvidarClave(); clave = ''; datos = null; mostrarEntrada(); });
@@ -66,7 +66,7 @@ async function refrescar(manual) {
   try {
     const j = await llamar({ accion: 'estado' });
     if (!j.ok) { if (j.bloqueado || /Contraseña/.test(j.error || '')) { olvidarClave(); clave = ''; return mostrarEntrada(j.error); } throw new Error(j.error); }
-    datos = j; dibujar(); if (manual) avisar('Actualizado');
+    datos = j; datos._local = Date.now(); dibujar(); if (manual) avisar('Actualizado');
   } catch (x) { avisoDatos('Sin conexión con Google'); if (manual) avisar('No se pudo actualizar', true); }
 }
 function editando() {
@@ -74,6 +74,25 @@ function editando() {
   return !!document.querySelector('#p-timbres details[open]') || (a && /INPUT|SELECT/.test(a.tagName) && !$('#app').hidden && a.closest('main'));
 }
 setInterval(() => refrescar(false), 60000);
+setInterval(() => { if (datos && datos.ordenes && datos.ordenes.some(o => o.estado === 'pendiente' || o.estado === 'enviada')) refrescar(false); }, 10000);   // con órdenes en camino se mira más seguido
+setInterval(() => tickCuentas(), 1000);
+
+/* ---------- cuenta regresiva de las órdenes ---------- */
+// El timbre mira órdenes cada 5 min, así que la próxima consulta cae unos 5 min después de su último contacto: eso da una cuenta aproximada.
+const CICLO_MS = 5 * 60000;
+function enCamino(id) { return datos.ordenes.filter(o => o.timbre === id && (o.estado === 'pendiente' || o.estado === 'enviada')); }
+function textoCuenta(t) {
+  const lista = enCamino(t.id); if (!lista.length) return '';
+  if (lista.every(o => o.estado === 'enviada')) return 'El timbre ya la recibió: la está cumpliendo…';
+  const ahora = datos.ahoraMs + (Date.now() - datos._local), resta = t.ultimoMs + CICLO_MS - ahora;
+  if (ahora - t.ultimoMs > 12 * 60000) return 'El timbre no está conectado: la orden espera hasta que vuelva';
+  if (resta > 0) { const m = Math.floor(resta / 60000), sg = Math.floor(resta % 60000 / 1000); return 'Llega al timbre en aprox. ' + m + ':' + String(sg).padStart(2, '0'); }
+  return 'Debería llegar de un momento a otro…';
+}
+function tickCuentas() {
+  if (!datos || !datos.timbres) return;
+  document.querySelectorAll('[data-cuenta]').forEach(e => { const t = datos.timbres.find(x => x.id === e.dataset.cuenta); e.textContent = t ? textoCuenta(t) : ''; });
+}
 
 /* ---------- pantallas ---------- */
 function avisoDatos(t) { document.querySelectorAll('.actualizado').forEach(e => { e.textContent = t; }); }
@@ -86,7 +105,7 @@ function grillaTimbres(excluir) {
   return '<div class="grilla-timbres">' + datos.timbres.filter(t => t.id !== excluir).map(t => {
     const e = (t.datos && t.datos.estado) || {};
     return `<button type="button" class="mini" data-abrir="${esc(t.id)}"><span class="mini-cab"><span class="luz ${luz(t)}"></span><b>${esc(t.nombre)}</b></span>
-      <span class="mini-info"><span class="mini-pie">${textoLuz(t)} · ${hace(t.ultimoMs)}</span><span class="mini-pie">${e.proximo ? 'Próximo ' + esc(e.proximo.hora) + ' · ' + esc(e.proximo.etiqueta) : 'v' + esc(t.version || '—')}</span></span></button>`;
+      <span class="mini-info">${enCamino(t.id).length ? `<span class="mini-pie mini-cuenta" data-cuenta="${esc(t.id)}"></span>` : ''}<span class="mini-pie">${textoLuz(t)} · ${hace(t.ultimoMs)}</span><span class="mini-pie">${e.proximo ? 'Próximo ' + esc(e.proximo.hora) + ' · ' + esc(e.proximo.etiqueta) : 'v' + esc(t.version || '—')}</span></span></button>`;
   }).join('') + '</div>';
 }
 function dibujarTimbres() {
@@ -100,6 +119,7 @@ function dibujarTimbres() {
     return `<article class="tarjeta timbre ${colapsado ? 'colapsada' : ''}" data-id="${esc(t.id)}">
       <div class="cab" data-colapsar title="Tocá para recoger o abrir"><span class="luz ${luz(t)}" title="${textoLuz(t)}"></span><h2>${esc(t.nombre)}</h2><span class="etq">${textoLuz(t)}</span>
         ${t.silenciado ? '<span class="etq aviso">Sin avisos por mail</span>' : ''}${pend ? `<span class="etq aviso">${pend} orden${pend > 1 ? 'es' : ''} en camino</span>` : ''}</div>
+      ${enCamino(t.id).length ? `<div class="cuenta-barra"><b data-cuenta="${esc(t.id)}"></b></div>` : ''}
       <p class="suave">Último contacto ${hace(t.ultimoMs)} (${fechaHora(t.ultimoMs)}) · reporta cada 30 min y mira órdenes cada 5</p>
       <div class="controles">
         <label class="seg">Hacer sonar (segundos)<input type="number" min="1" max="10" value="3" data-f="seg"></label>
@@ -163,7 +183,7 @@ function dibujarTimbres() {
   }));
   p.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => accion(b));
   p.querySelectorAll('article').forEach(a => { const o = abiertos[a.dataset.id]; if (o) a.querySelectorAll('details').forEach((d, i) => { if (o[i]) d.open = true; }); });
-  irAjustes(p);
+  tickCuentas();
 }
 function irAjustes(p) { const b = p.querySelector('[data-ir]'); if (b) b.onclick = () => document.querySelector('.pestanas [data-p=ajustes]').click(); }
 const DURACIONES = [3, 5, 8, 10, 15, 20, 30], EMERGENCIAS = [180, 300, 600, 900, 1200, 1500, 1800, 2100];
