@@ -461,11 +461,14 @@ function renderAjustes() {
   $('#aj-auto').checked = ajustes.autoActualizar !== false;
   if (document.activeElement !== $('#aj-nombre')) $('#aj-nombre').value = ajustes.nombre || '';
 }
-$('#btn-nombre').addEventListener('click', async () => {
+async function guardarNombre() {
   const nombre = $('#aj-nombre').value.trim();
+  if (nombre === (ajustes.nombre || '')) return;                       // sin cambios: no hace falta guardar
   const r = await hacer(() => llamar('PUT', '/nombre', { nombre }), 'Nombre guardado');
   if (r !== null) { ajustes.nombre = nombre; sondearYa(); }
-});
+}
+$('#btn-nombre').addEventListener('click', guardarNombre);
+$('#aj-nombre').addEventListener('change', guardarNombre);                // también al salir del campo o con Enter
 /* conexión remota */
 async function cargarRemoto() {
   try {

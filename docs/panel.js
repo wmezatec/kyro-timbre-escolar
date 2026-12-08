@@ -86,7 +86,7 @@ function grillaTimbres(excluir) {
   return '<div class="grilla-timbres">' + datos.timbres.filter(t => t.id !== excluir).map(t => {
     const e = (t.datos && t.datos.estado) || {};
     return `<button type="button" class="mini" data-abrir="${esc(t.id)}"><span class="mini-cab"><span class="luz ${luz(t)}"></span><b>${esc(t.nombre)}</b></span>
-      <span class="mini-pie">${textoLuz(t)} · ${hace(t.ultimoMs)}</span><span class="mini-pie">${e.proximo ? 'Próximo ' + esc(e.proximo.hora) + ' · ' + esc(e.proximo.etiqueta) : 'v' + esc(t.version || '—')}</span></button>`;
+      <span class="mini-info"><span class="mini-pie">${textoLuz(t)} · ${hace(t.ultimoMs)}</span><span class="mini-pie">${e.proximo ? 'Próximo ' + esc(e.proximo.hora) + ' · ' + esc(e.proximo.etiqueta) : 'v' + esc(t.version || '—')}</span></span></button>`;
   }).join('') + '</div>';
 }
 function dibujarTimbres() {
