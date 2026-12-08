@@ -134,6 +134,10 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - Solución: compilar con `-DKYRO_RELE_TRANSISTOR` (activo = alto, apagado = pin en bajo; ya estaba en el código). Comando en `AGENTS.md`. Probado en la placa: el relé hace clic y anda. **Toda release publicada tiene que compilarse con esa opción**, si no el relé de estos aparatos no responde.
 - Las 8 tandas de la PC se corren sin esa opción (prueban la lógica de nivel bajo); la rama de nivel alto solo se probó en la placa.
 
+**2026-12-08 — Órdenes entregadas que no contestan (cartel "la está cumpliendo" eterno)**
+- Causa: órdenes mandadas mientras se regrababa la placa quedaban "enviada" para siempre (el script las daba por perdidas a las 2 h).
+- `google/Codigo.gs`: al entregar una orden guarda la hora en `cerradaMs` y la da por perdida a los 15 min (`ORDEN_SIN_RESPUESTA_MIN = 15`). `docs/panel.js`: `ordenViva()`/`enCamino()` ignoran las "enviada" de más de 3 min; la insignia "orden en camino" usa lo mismo. `?v=21`. **Hay que volver a publicar `Codigo.gs`** (nueva versión de la implementación).
+
 **2026-12-08 — Errores y eventos en la página del timbre**
 - Ruta nueva `GET /api/eventos` (con PIN): los últimos 30 eventos del aparato (arranque y motivo del reinicio, Wi-Fi caída, actualización fallida o completada, feriados que no se pudieron bajar, fallas del panel remoto, órdenes del panel cumplidas o fallidas), del más nuevo al más viejo, con fecha y hora si hay hora. Viven en memoria: se pierden al reiniciar (queda el de arranque). Son los mismos que se mandan al panel, pero no se borran al entregarlos.
 - Página: la ventana "Ver diagnóstico y eventos" (Ajustes) ahora lista los eventos con etiqueta Error / Aviso / Info. Simulador con la misma ruta. T8 prueba el tope de 30, el orden y que pide PIN. Grabado y leído en la placa.
@@ -143,7 +147,9 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - Márgenes con aire: agujero del vinilo para la pantalla de 35 × 20 (0,5 mm de aire por lado); agujeros de botón de Ø34 (**medir la brida real antes de cortar**: la brida va encima del vinilo y tapa el borde del recorte); los 4 tornillos quedan tapados,.
 - Entre la pantalla y los rótulos van tres líneas de ayuda (3,6 mm) dentro de un recuadro de papel con sombra dura de la marca: Wi-Fi propia Kyro-Timbre, Página timbre.local, Ver el PIN mantené FERIADO 3 s.
 - Diseño (3.ª versión): Feriado a la izquierda y Manual a la derecha (como están en la caja); encabezado verde debajo de los tornillos; sin borde negro alrededor ni anillos ni marco de pantalla; sin líneas de ayuda ni descripciones; rótulos grandes (6,8 mm), derechos, en negro y sin sombra, arriba de cada botón. Agujeros más justos: botones Ø34 (la tapa tiene Ø32) y pantalla 35 × 20 (ventana 34 × 19), en línea punteada negra fina para recortar a mano. La capa CORTE ahora es solo el contorno del vinilo.
-- Capas del SVG: IMPRESION (texto convertido a trazos, no necesita fuentes), CORTE (trazo magenta fino) y REFERENCIA (la tapa real y sus agujeros, oculta; sirve para superponer en la prueba en papel).
+- Diseño final (4.ª versión, pedido del usuario): sin círculos rojos de referencia, sin contornos punteados, sin marcas ni círculos en los tornillos y sin borde negro; en el centro de la pantalla y de cada botón una **X** fina negra de 6 mm. Recuadro de instrucciones angosto (76 × 25 mm, centrado y separado de los rótulos). Solo queda el borde rosa fino de recorte del vinilo. El SVG tiene ahora una sola capa de referencia vacía.
+- PDF para imprimir: `simulador/vinilo.pdf`, una hoja A4 con el vinilo a tamaño real (150 × 197 mm, a 10 mm de los bordes), generado con Chrome desde el SVG. Imprimir en "Tamaño real / 100 %" y comprobar que el contorno rosa mida unos 144 mm de ancho. El PDF no está subido a GitHub.
+- Capas del SVG (las de la versión anterior): IMPRESION (texto convertido a trazos, no necesita fuentes), CORTE (trazo magenta fino) y REFERENCIA (la tapa real y sus agujeros, oculta; sirve para superponer en la prueba en papel).
 - Textos: encabezado "KYRO TIMBRE / TIMBRE ESCOLAR AUTOMÁTICO", ayuda (Wi-Fi propia Kyro-Timbre, timbre.local, ver el PIN manteniendo Feriado 3 s) y rótulos de Manual, Feriado y Emergencia.
 - Antes de pedir el vinilo: imprimir en papel a 100 % y probarlo sobre la tapa.
 
