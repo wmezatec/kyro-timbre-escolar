@@ -19,6 +19,8 @@
 #include <U8g2lib.h>
 #include <qrcode.h>             // el generador de QR que ya trae el core de ESP32 (esp_qrcode)
 #include <esp_task_wdt.h>
+#include <esp_attr.h>
+#include <esp_system.h>
 #include <esp_sntp.h>
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
@@ -28,7 +30,7 @@
 #include <algorithm>
 #include "webdata.h"
 
-#define VERSION "0.2.0"
+#define VERSION "0.2.1-beta.1"
 #define GITHUB_REPO "wmezatec/kyro-timbre-escolar"   // repositorio maestro: todos los timbres bajan de acá las actualizaciones
 #define ARCHIVO_BIN "timbre.bin"                    // el archivo que se busca dentro de cada versión
 
@@ -194,7 +196,7 @@ const char* textoReinicio(esp_reset_reason_t r) {
   switch (r) {
     case ESP_RST_POWERON: return "Encendido"; case ESP_RST_SW: return "Reinicio programado"; case ESP_RST_PANIC: return "Error del programa";
     case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "Perro guardián"; case ESP_RST_BROWNOUT: return "Baja tensión";
-    case ESP_RST_EXT: return "Botón reset"; case ESP_RST_DEEPSLEEP: return "Despertó"; default: return "Desconocido";
+    case ESP_RST_UNKNOWN: return "Desconocido"; case ESP_RST_SDIO: return "SDIO"; case ESP_RST_EXT: return "Reset externo"; case ESP_RST_DEEPSLEEP: return "Despertó"; default: return "Desconocido";
   }
 }
 
@@ -326,17 +328,53 @@ void quitarManual(const char* f) {
   BLOQUEAR(); for (int i = 0; i < nMan; i++) if (!strcmp(manual[i].fecha, f)) { manual[i] = manual[--nMan]; break; } SOLTAR();
 }
 
+/* ---------- diagnóstico de salidas (sin escrituras flash durante el toque) ---------- */
+#ifdef ARDUINO_ARCH_ESP32
+struct HuellaSalida { uint32_t marca, fase, tipo, real, buzzer, ms, heap, crc; };
+RTC_NOINIT_ATTR static volatile HuellaSalida huella;
+uint32_t crcHuella(uint32_t fase, uint32_t tipo, uint32_t real, uint32_t buzzer, uint32_t ms, uint32_t heap) {
+  uint32_t h = 2166136261u;
+  const uint32_t valores[] = {fase, tipo, real, buzzer, ms, heap};
+  for (uint32_t v : valores) h = (h ^ v) * 16777619u;
+  return h;
+}
+void marcarSalida(uint32_t fase, bool real, bool buzzer) {
+  huella.marca = 0; __sync_synchronize();
+  huella.fase = fase; huella.tipo = toque.tipo; huella.real = real; huella.buzzer = buzzer;
+  huella.ms = millis(); huella.heap = ESP.getFreeHeap();
+  huella.crc = crcHuella(huella.fase, huella.tipo, huella.real, huella.buzzer, huella.ms, huella.heap);
+  __sync_synchronize(); huella.marca = 0x4b595231u; __sync_synchronize();
+}
+void recuperarSalida(esp_reset_reason_t rr) {
+  bool valida = rr != ESP_RST_POWERON && huella.marca == 0x4b595231u && huella.crc == crcHuella(huella.fase, huella.tipo, huella.real, huella.buzzer, huella.ms, huella.heap);
+  char b[100];
+  if (valida) snprintf(b, sizeof b, "Salida previa: fase=%u tipo=%u R=%u B=%u ms=%u heap=%u", (unsigned)huella.fase, (unsigned)huella.tipo, (unsigned)huella.real, (unsigned)huella.buzzer, (unsigned)huella.ms, (unsigned)huella.heap);
+  else snprintf(b, sizeof b, "Salida previa: sin huella RTC válida (posible pérdida de alimentación)");
+  huella.marca = 0;
+  logf("%s", b); evento("info", "%s", b); seg.putString("diagSalida", String(b));
+}
+#endif
+
 /* ---------- relé, buzzer y toques ---------- */
 void setRele(bool v) {
   if (v == rele) return; rele = v;
   bool real = v && toque.tipo != T_BUZZER;                                // en la prueba solo suena el buzzer: el timbre de la pared no se activa
+#ifdef ARDUINO_ARCH_ESP32
+  marcarSalida(1, real, v);
+#endif
 #ifdef KYRO_RELE_TRANSISTOR
   digitalWrite(PIN_RELE, real ? HIGH : LOW);                                // con un BC337 entre D26 y el IN del módulo: HIGH = activo, LOW = el transistor suelta el IN
 #else
   if (real) { pinMode(PIN_RELE, OUTPUT); digitalWrite(PIN_RELE, LOW); }  // módulo de nivel bajo: LOW lo activa
   else pinMode(PIN_RELE, INPUT);                                         // apagar = soltar el pin (así el módulo apaga del todo a 3,3 V)
 #endif
+#ifdef ARDUINO_ARCH_ESP32
+  marcarSalida(2, real, v);
+#endif
   digitalWrite(PIN_BUZZER, v ? HIGH : LOW);
+#ifdef ARDUINO_ARCH_ESP32
+  marcarSalida(3, real, v);
+#endif
 }
 void iniciar(Tipo tipo, const char* etiqueta, uint32_t ms) {
   uint32_t tope = tipo == T_EMERG ? 2100000UL : MAX_RELE_MS;     // la emergencia puede sonar hasta 35 min (el relé va a golpes de 0,5 s, nunca queda encendido de corrido)
@@ -796,7 +834,14 @@ void setup() {
   if (!LittleFS.begin(true)) logf("No se pudo abrir la memoria");
   cargarTodo();
   seguridadIniciar(); motivoReinicio = textoReinicio(esp_reset_reason()); logf("Arranque %s (reinicio número %u): %s", VERSION, (unsigned)reinicios, motivoReinicio);
-  { esp_reset_reason_t rr = esp_reset_reason(); evento(rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT || rr == ESP_RST_BROWNOUT ? "error" : "info", "Arranque %s: %s", VERSION, motivoReinicio); }
+  { esp_reset_reason_t rr = esp_reset_reason(); evento(rr == ESP_RST_UNKNOWN || rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT || rr == ESP_RST_BROWNOUT ? "error" : "info", "Arranque %s: %s (codigo=%d)", VERSION, motivoReinicio, (int)rr);
+    seg.putUInt("diagReset", (uint32_t)rr); recuperarSalida(rr);
+#ifdef KYRO_RELE_TRANSISTOR
+    evento("info", "Configuracion rele: transistor, activo HIGH");
+#else
+    evento("aviso", "Configuracion rele: activo LOW, sin transistor");
+#endif
+  }
   { String esperada = seg.getString("otaPart", ""), nueva = seg.getString("otaVer", "");       // si se instaló una versión, se anotó en qué partición iba a arrancar
     if (esperada.length()) {
       const esp_partition_t* ahora = esp_ota_get_running_partition();
