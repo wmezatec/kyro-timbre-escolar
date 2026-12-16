@@ -184,3 +184,11 @@ Registro de lo que se hizo, se probó y se decidió en Kyro Timbre Escolar. Se a
 - Todos los timbres actualizan del repositorio maestro (no hay repositorio por cliente ni campo en Ajustes).
 - El timbre no debe sonar de madrugada: a lo sumo, bips cortos.
 - No se sube nada nuevo a GitHub sin que el usuario lo pida.
+
+
+## 16/12/2026 · Diagnóstico 0.2.1-beta.1 (propuesta sin validar en placa)
+- Código numérico de reset y configuración de relé en eventos existentes.
+- Huella RTC con comprobación de integridad antes de GPIO26, después de GPIO26 y después del buzzer. R/B son órdenes, no mediciones eléctricas. Tipo: 0 nada, 1 horario, 2 manual, 3 emergencia, 4 aviso, 5 buzzer.
+- Al arrancar se conserva el último diagnóstico recuperado en NVS (seg/diagSalida y seg/diagReset). No hay escrituras flash durante los pulsos. Un corte total o una huella interrumpida puede perder el contexto; no demuestra por sí solo baja tensión.
+- Sin cambios en API, horarios, polaridad ni watchdog. Compilar con KYRO_RELE_TRANSISTOR. No publicar ni instalar todavía.
+- Pruebas PC intentadas: 8 suites no compilaron en Linux (mocks Windows gmtime_s; ArduinoJson no localizado). Arduino CLI no disponible. Pendiente compilar ambas variantes y probar en banco aislado de la red eléctrica: buzzer solo, relé sin carga, ambos, reinicio controlado, pérdida de alimentación y recuperación de eventos.
